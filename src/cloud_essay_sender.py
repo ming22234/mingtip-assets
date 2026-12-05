@@ -398,7 +398,7 @@ def generate_post_content(api_key, topic_item, combo):
     format_guides = {
         "short_punchy": "짧고 임팩트 있는 호흡(공백 포함 1,900~2,400자). `why_section`과 `bonus_section`은 생략(`null`), `comparison_rows`는 빈 배열 `[]`.",
         "deep_column": "풍부하고 깊이 있는 칼럼 호흡(공백 포함 3,400~4,200자). `why_section` 포함, 필요 시 `bonus_section` 포함, `comparison_rows`는 빈 배열 `[]`.",
-        "before_after_table": "실전 비교 중심(공백 포함 2,500~3,100자). `comparison_rows`에 3~4개의 실전 Before/After 비교표 행을 반드시 채우고, `bonus_section`은 생략(`null`).",
+        "before_after_table": "실전 비교 중심(공백 포함 2,500~3,100자). `comparison_rows`에 정확히 3~4개의 객체(`{\"situation\": \"짧은 상황명(6~12자)\", \"before\": \"피해야 할 반응\", \"after\": \"바꾸는 한마디\"}`)를 반드시 모두 채우고, `bonus_section`은 생략(`null`).",
         "essay_letter": "책 한 챕터 같은 감성 에세이(공백 포함 2,200~2,800자). `why_section`·`bonus_section` 생략(`null`), `callout_quote`는 0~1개만 절제해서 사용.",
     }
 
@@ -728,12 +728,22 @@ def render_comparison_table(rows, theme):
         f'<th style="background:{theme["box_bg"]}; color:{theme["accent"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left; width:42%;">바꾸는 한마디</th>'
         f'</tr>'
     ]
-    for r in rows[:5]:
+    for idx, r in enumerate(rows[:5], 1):
+        sit = (
+            r.get("situation")
+            or r.get("context")
+            or r.get("case")
+            or r.get("category")
+            or r.get("title")
+            or f"상황 {idx}"
+        )
+        bef = r.get("before") or r.get("bad") or r.get("avoid") or ""
+        aft = r.get("after") or r.get("good") or r.get("better") or ""
         tr_html.append(
             f'<tr>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]};">{html_lib.escape(r.get("situation", ""))}</td>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; color:{theme["muted"]};">{html_lib.escape(r.get("before", ""))}</td>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["accent"]};">{html_lib.escape(r.get("after", ""))}</td>'
+            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]};">{html_lib.escape(sit)}</td>'
+            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; color:{theme["muted"]};">{html_lib.escape(bef)}</td>'
+            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["accent"]};">{html_lib.escape(aft)}</td>'
             f'</tr>'
         )
     return (
