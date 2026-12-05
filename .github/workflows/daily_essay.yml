@@ -1,0 +1,42 @@
+name: Daily Mingtip Essay Bot (2 Posts/Day)
+
+on:
+  schedule:
+    # 매일 오전 08:30 KST (UTC 23:30) 자동 실행 (PC 꺼져 있어도 24시간 동작)
+    - cron: '30 23 * * *'
+  workflow_dispatch:
+    inputs:
+      count:
+        description: '생성 및 발송할 원고 편수 (기본 2편)'
+        required: false
+        default: '2'
+
+permissions:
+  contents: write
+
+jobs:
+  send-daily-essays:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Korean fonts & Pillow
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-nanum
+          pip install pillow
+
+      - name: Generate 2 Essays & Send to Telegram
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          COUNT="${{ github.event.inputs.count || '2' }}"
+          python -u src/cloud_essay_sender.py --count "$COUNT"
