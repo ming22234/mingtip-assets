@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
 GitHub Actions 24시간 클라우드 실행용 '밍팁 노트 관계·대화' 자동 원고 생성 & 텔레그램 발송기.
-네이버 저품질/템플릿화를 피하기 위해 매 글마다:
-- 4가지 서로 다른 글 포맷 & 분량 (2,000~4,300자)
-- 5가지 서로 다른 썸네일 레이아웃 & 폰트(명조/고딕)
-- 5가지 서로 다른 본문 디자인 테마 & 글자 크기(15~17px)
-- 유동적인 이미지 개수(2~3장) 및 다양한 화풍/카드 스킨
-을 자동 조합하여 서로 완전히 다른 느낌의 원고 2편을 생성·발송합니다.
+매 글마다 완전히 다른 느낌을 주기 위해 5가지 축을 독립 조합합니다:
+1) 5가지 서로 다른 블로거 말투 페르소나 (따뜻한 수다체 / 담백한 수필체 / 단호한 사이다체 / 잔잔한 일기체 / 명강연 큐레이터체)
+2) 다채로운 구성 & 포인트 개수 (번호 없는 에세이 / 딱 1가지 집중 / 2가지 대비 / 3~5가지 리스트 / Before-After 비교표)
+3) 유동적인 분량 (1,900자 ~ 4,200자)
+4) 5가지 썸네일 레이아웃 + 명조/고딕 폰트 믹스
+5) 5가지 본문 디자인 테마 & 글자 크기 (15px ~ 16.5px) + 유동 이미지 구성
 """
 import argparse
 import base64
@@ -16,7 +16,6 @@ import html as html_lib
 import json
 import mimetypes
 import os
-import random
 import re
 import subprocess
 import time
@@ -37,6 +36,49 @@ TEXT_MODELS = [
     "gemini-3-flash-preview",
     "gemini-3.1-flash-lite-preview",
     "gemini-3.1-pro-preview",
+]
+
+VOICES = [
+    {
+        "id": "warm_unnie",
+        "label": "따뜻한 수다체",
+        "guide": (
+            "친한 언니와 카페에서 이야기하듯 따뜻하고 자연스러운 구어체(`~해요`, `~잖아요`, `~더라고요`)를 쓰세요. "
+            "인사말은 생략하고 바로 '솔직히 우리 그렇잖아요.' 같은 공감 1줄로 시작하세요."
+        ),
+    },
+    {
+        "id": "calm_essayist",
+        "label": "담백한 수필체",
+        "guide": (
+            "베스트셀러 에세이 책처럼 차분하고 문학적인 평서체(`~다`, `~한다`, `~인 법이다` 또는 정갈한 `~습니다`)를 쓰세요. "
+            "이모티콘(`:)`, `~`)과 과장된 감탄사를 완전히 빼고, 문장 자체의 힘과 여운으로 읽히게 쓰세요."
+        ),
+    },
+    {
+        "id": "sharp_cider",
+        "label": "단호한 사이다체",
+        "guide": (
+            "돌려 말하지 않고 핵심을 찌르는 명쾌한 멘토 말투(`~하세요`, `~입니다`, `~하지 마세요`)를 쓰세요. "
+            "첫 문장부터 '결론부터 말씀드릴게요.'처럼 단호하고 속 시원한 선언으로 시작하세요."
+        ),
+    },
+    {
+        "id": "diary_storyteller",
+        "label": "잔잔한 관찰·일기체",
+        "guide": (
+            "얼마 전 실제로 겪은 일상 장면이나 지인과의 대화 일화로 잔잔하게 시작하는 기록체(`~했어요`, `~였는데`, `~같아요`)를 쓰세요. "
+            "훈수 두는 느낌을 빼고, 내가 겪으며 깨달은 이야기를 조곤조곤 나누듯 풀어내세요."
+        ),
+    },
+    {
+        "id": "curator_analyst",
+        "label": "명강연·책 큐레이터체",
+        "guide": (
+            "강연·심리학·책의 통찰을 정리해 주는 지적이고 깔끔한 큐레이터 말투(`~라고 합니다`, `~핵심은요`, `~짚어보면`)를 쓰세요. "
+            "실제 인물/책/연구가 주제에 포함되어 있다면 그 사람의 대표적인 관점과 메시지를 자연스럽게 인용해 설득력을 높이세요."
+        ),
+    },
 ]
 
 FORMATS = ["short_punchy", "deep_column", "before_after_table", "essay_letter"]
@@ -104,11 +146,11 @@ BODY_THEMES = [
     },
 ]
 POSTER_PALETTES = [
-    ("#1B2A4A", "#FFFFFF", "#E6C78B", "#3A4F7A"),  # Deep Navy + Gold
-    ("#243B32", "#F7F5F0", "#D9C39A", "#446357"),  # Forest Sage + Sand
-    ("#262422", "#FAF8F5", "#E0A97B", "#4A4540"),  # Warm Charcoal + Terracotta
-    ("#4A2535", "#FDF9FA", "#E8C3B0", "#734256"),  # Muted Plum + Rose Gold
-    ("#F6F1E9", "#241E1A", "#8C5332", "#D9CCBC"),  # Warm Paper + Espresso
+    ("#1B2A4A", "#FFFFFF", "#E6C78B", "#3A4F7A"),
+    ("#243B32", "#F7F5F0", "#D9C39A", "#446357"),
+    ("#262422", "#FAF8F5", "#E0A97B", "#4A4540"),
+    ("#4A2535", "#FDF9FA", "#E8C3B0", "#734256"),
+    ("#F6F1E9", "#241E1A", "#8C5332", "#D9CCBC"),
 ]
 
 
@@ -158,7 +200,7 @@ def http_json(url, payload, timeout=180):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def gemini_generate_json(api_key, prompt, temperature=0.85):
+def gemini_generate_json(api_key, prompt, temperature=0.88):
     last_err = None
     for model in TEXT_MODELS:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
@@ -208,24 +250,21 @@ def replenish_topics_if_needed(api_key, topics, needed):
 
     used_titles = [t["topic"] for t in topics]
     prompt = f"""
-네이버 블로그 30~50대 여성 독자가 홈피드에서 클릭할 만한 '인간관계·대화법·삶의 태도·자존감·가족 소통' 올타임 레전드 블로그 주제 15개를 새로 제안해주세요.
+네이버 블로그 30~50대 여성 독자가 홈피드에서 클릭할 만한 '인간관계·대화법·삶의 태도·자존감·가족 소통·명강연/책 큐레이션' 주제 15개를 새로 제안해주세요.
 
 이미 사용한 주제 목록(절대 중복 금지):
 {json.dumps(used_titles, ensure_ascii=False)}
 
-5대 분야(pillar)를 골고루 섞어 JSON 배열로만 반환하세요:
-- 만만하게 보이지 않는 대화법
-- 인간관계 정리·거리두기
-- 품격 있게 나이 드는 습관·말투
-- 가족·부부·자녀 소통
-- 자존감·마음관리
+중요 조건:
+- 매번 '3가지'로 끝내지 마세요! `point_count`를 0(번호 없는 수필), 1(딱 1가지 집중), 2(2가지 대비), 4(4가지), 5(5가지)로 골고루 섞으세요.
+- 최소 4개 이상은 실제 유명 인물/강연/책/연구(예: 김창옥, 오은영, 이호선, 법륜스님, 김미경, 정혜신, 양재진, 하버드 연구, 베스트셀러 <어른의 문답법>/<기분이 태도가 되지 않게> 등)를 활용한 `명강연·인물 인사이트` 주제로 넣으세요.
 
 출력 JSON 스키마:
 [
-  {{"id": "auto-01", "pillar": "분야명", "topic": "클릭하고 싶은 구체적 주제", "angle": "핵심 전개 포인트 1줄"}}
+  {{"id": "auto-01", "pillar": "분야명", "figure": "인물명 또는 빈문자열", "point_count": 2, "topic": "클릭하고 싶은 구체적 주제", "angle": "핵심 전개 포인트 1줄"}}
 ]
 """
-    new_items = gemini_generate_json(api_key, prompt, temperature=0.9)
+    new_items = gemini_generate_json(api_key, prompt, temperature=0.92)
     stamp = datetime.datetime.now().strftime("%m%d%H%M")
     for idx, item in enumerate(new_items, 1):
         if item.get("topic") and item["topic"] not in used_titles:
@@ -233,6 +272,8 @@ def replenish_topics_if_needed(api_key, topics, needed):
                 {
                     "id": f"auto-{stamp}-{idx:02d}",
                     "pillar": item.get("pillar", "만만하게 보이지 않는 대화법"),
+                    "figure": item.get("figure", ""),
+                    "point_count": item.get("point_count", 2),
                     "topic": item["topic"],
                     "angle": item.get("angle", ""),
                     "used": False,
@@ -249,12 +290,15 @@ def pick_topics(api_key, count):
 
     selected = []
     used_pillars = set()
+    used_counts = set()
     for item in unused:
         if len(selected) >= count:
             break
-        if item["pillar"] not in used_pillars:
+        pc = item.get("point_count", 3)
+        if item["pillar"] not in used_pillars and pc not in used_counts:
             selected.append(item)
             used_pillars.add(item["pillar"])
+            used_counts.add(pc)
     for item in unused:
         if len(selected) >= count:
             break
@@ -267,10 +311,10 @@ def load_rotation():
     if os.path.isfile(STATE_PATH):
         with open(STATE_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-            for k in ("thumb_idx", "scene_idx", "format_idx", "thumb_style_idx", "theme_idx", "poster_idx"):
+            for k in ("thumb_idx", "scene_idx", "format_idx", "thumb_style_idx", "theme_idx", "poster_idx", "voice_idx"):
                 data.setdefault(k, 0)
             return data
-    return {"thumb_idx": 0, "scene_idx": 0, "format_idx": 0, "thumb_style_idx": 0, "theme_idx": 0, "poster_idx": 0}
+    return {"thumb_idx": 0, "scene_idx": 0, "format_idx": 0, "thumb_style_idx": 0, "theme_idx": 0, "poster_idx": 0, "voice_idx": 0}
 
 
 def save_rotation(state):
@@ -278,13 +322,29 @@ def save_rotation(state):
         json.dump(state, f, ensure_ascii=False, indent=2)
 
 
-def pick_varied_combo(rot):
+def pick_varied_combo(rot, topic_item):
     thumbs = sorted(glob.glob(os.path.join(LIB_THUMBS_DIR, "*.jpg")))
     scenes = sorted(glob.glob(os.path.join(LIB_SCENES_DIR, "*.jpg")))
     if not thumbs or len(scenes) < 2:
         raise RuntimeError("Illustration library is missing files")
 
-    fmt = FORMATS[rot["format_idx"] % len(FORMATS)]
+    pc = topic_item.get("point_count", 3)
+    figure = topic_item.get("figure", "").strip()
+
+    # Match format naturally to topic structure, while still rotating
+    if pc == 0:
+        fmt = "essay_letter"
+    elif pc == 1:
+        fmt = "short_punchy" if (rot["format_idx"] % 2 == 0) else "essay_letter"
+    else:
+        fmt = FORMATS[rot["format_idx"] % len(FORMATS)]
+
+    # If topic features a real person/book/research, prefer curator_analyst or calm_essayist on alternate runs
+    if figure and (rot["voice_idx"] % 2 == 0):
+        voice = VOICES[4]  # curator_analyst
+    else:
+        voice = VOICES[rot["voice_idx"] % len(VOICES)]
+
     t_style = THUMB_STYLES[rot["thumb_style_idx"] % len(THUMB_STYLES)]
     theme = BODY_THEMES[rot["theme_idx"] % len(BODY_THEMES)]
     poster_palette = POSTER_PALETTES[rot["poster_idx"] % len(POSTER_PALETTES)]
@@ -294,6 +354,7 @@ def pick_varied_combo(rot):
     s2_path = scenes[(rot["scene_idx"] + 1) % len(scenes)]
 
     rot["format_idx"] = (rot["format_idx"] + 1) % len(FORMATS)
+    rot["voice_idx"] = (rot["voice_idx"] + 1) % len(VOICES)
     rot["thumb_style_idx"] = (rot["thumb_style_idx"] + 1) % len(THUMB_STYLES)
     rot["theme_idx"] = (rot["theme_idx"] + 1) % len(BODY_THEMES)
     rot["poster_idx"] = (rot["poster_idx"] + 1) % len(POSTER_PALETTES)
@@ -302,6 +363,7 @@ def pick_varied_combo(rot):
 
     return {
         "format": fmt,
+        "voice": voice,
         "thumb_style": t_style,
         "theme": theme,
         "poster_palette": poster_palette,
@@ -311,68 +373,70 @@ def pick_varied_combo(rot):
     }
 
 
-def generate_post_content(api_key, topic_item, fmt):
+def generate_post_content(api_key, topic_item, combo):
+    fmt = combo["format"]
+    voice = combo["voice"]
+    pc = topic_item.get("point_count", 3)
+    figure = topic_item.get("figure", "").strip()
+
+    if pc == 0:
+        count_rule = "번호 매기기(`1. 2. 3.`)를 절대 쓰지 마세요! 서정적인 소제목 2~3개로 자연스러운 수필처럼 흐르게 쓰세요."
+    elif pc == 1:
+        count_rule = "여러 가지를 나열하지 말고, **딱 1가지 핵심**만 깊이 있게 파고드세요 (`main_points` 1~2개, 번호 없이)."
+    else:
+        count_rule = f"핵심 포인트(`main_points`)를 주제에 맞게 정확히 **{pc}개**로 구성하세요. (억지로 3개로 맞추지 마세요!)"
+
+    figure_rule = ""
+    if figure:
+        figure_rule = (
+            f"\n[실제 인물/책/연구 반영 규칙]\n"
+            f"- 이 글의 핵심 화자/출처는 **{figure}**입니다.\n"
+            f"- {figure}이 실제로 강연·방송·저서에서 강조해 온 대표적인 철학과 관점을 자연스럽게 녹여내세요. "
+            f"(단, 존재하지 않는 특정 방송 날짜나 가짜 인터뷰 출처는 지어내지 말고, 널리 알려진 핵심 메시지와 실제 일상 적용법을 중심으로 풀어주세요.)\n"
+        )
+
     format_guides = {
-        "short_punchy": """
-[오늘의 글 포맷: 짧고 강렬한 사이다 에세이형 (공백 포함 2,000~2,500자)]
-- 상투적인 "안녕하세요, 밍팁입니다" 인사말을 빼고, 바로 공감을 찌르는 구체적 장면이나 질문 1줄로 시작하세요.
-- `why_section`은 생략(`null`)하고, 바로 핵심 포인트 3개(`main_points`, 각 4~5문단으로 속도감 있게)로 들어가세요.
-- `bonus_section`도 생략(`null`)하고, 담백하고 여운 남는 마무리(`closing_section`, 3문단)로 깔끔하게 끝내세요.
-- `comparison_rows`는 빈 배열 `[]`로 두세요.
-""",
-        "deep_column": """
-[오늘의 글 포맷: 깊이 있는 심리·경험 칼럼형 (공백 포함 3,600~4,300자)]
-- 자연스러운 개인 경험담 도입부(6~8문단) → `why_section`(심리적 배경 분석, 5~7문단) → `main_points` 3개(각 7~9문단, 실제 대사 예시와 현실 반응 포함) → `bonus_section`(말보다 중요한 2가지 태도, 4문단) → `closing_section`(4~5문단).
-- `comparison_rows`는 빈 배열 `[]`로 두세요.
-""",
-        "before_after_table": """
-[오늘의 글 포맷: Before/After 실전 비교표형 (공백 포함 2,600~3,200자)]
-- 짧은 공감 도입부(4~5문단) → `why_section`(짧은 핵심 원인 3~4문단) → **`comparison_rows`에 정확히 3~4개의 실전 비교표 행**(흔히 하는 손해 보는 말/행동 vs 품격 있게 바꾸는 한마디)을 넣으세요!
-- `main_points`는 3개(각 4~5문단으로 핵심만 명쾌하게)로 구성하고, `bonus_section`은 생략(`null`)하세요.
-- `closing_section`은 3~4문단으로 단단하게 마무리하세요.
-""",
-        "essay_letter": """
-[오늘의 글 포맷: 번호 없는 감성 수필·에세이형 (공백 포함 2,300~2,900자)]
-- `1. 2. 3.` 같은 번호 매기기를 쓰지 마세요! 책 한 챕터 읽는 것처럼 자연스러운 수필 톤으로 작성하세요.
-- 도입부(4~5문단) → `why_section`은 생략(`null`) → `main_points`는 **정확히 2개 또는 3개**의 서정적인 소제목(번호 없이, 예: `억지로 맞추던 모임을 내려놓았을 때`), `callout_quote`는 꼭 필요한 1곳에만 넣고 나머지는 빈 문자열 `""`로 두어 단조로움을 피하세요.
-- `bonus_section` 생략(`null`), `comparison_rows`는 빈 배열 `[]`, 따뜻한 마무리(`closing_section`, 3~4문단).
-""",
+        "short_punchy": "짧고 임팩트 있는 호흡(공백 포함 1,900~2,400자). `why_section`과 `bonus_section`은 생략(`null`), `comparison_rows`는 빈 배열 `[]`.",
+        "deep_column": "풍부하고 깊이 있는 칼럼 호흡(공백 포함 3,400~4,200자). `why_section` 포함, 필요 시 `bonus_section` 포함, `comparison_rows`는 빈 배열 `[]`.",
+        "before_after_table": "실전 비교 중심(공백 포함 2,500~3,100자). `comparison_rows`에 3~4개의 실전 Before/After 비교표 행을 반드시 채우고, `bonus_section`은 생략(`null`).",
+        "essay_letter": "책 한 챕터 같은 감성 에세이(공백 포함 2,200~2,800자). `why_section`·`bonus_section` 생략(`null`), `callout_quote`는 0~1개만 절제해서 사용.",
     }
 
     prompt = f"""
-당신은 네이버 블로그 '밍팁 노트'의 운영자입니다.
-30~50대 여성 독자가 네이버 홈피드에서 보고 공감하는 '관계·대화·삶의 태도' 글을 작성합니다.
-저품질/기계적 반복을 피하기 위해 아래 지정된 포맷과 분량을 정확히 지키세요.
+당신은 네이버 블로그 '밍팁 노트'의 필자입니다.
+30~50대 여성 독자가 네이버 홈피드에서 보고 공감하는 글을 작성합니다.
+매 글이 복붙처럼 보이지 않도록 아래 지정된 **말투 페르소나**, **포인트 개수**, **분량/구조**를 철저히 지키세요.
 
 [오늘의 주제]
 - 분야: {topic_item['pillar']}
 - 주제: {topic_item['topic']}
 - 전개 방향: {topic_item['angle']}
+{figure_rule}
+[오늘의 말투 페르소나 — {voice['label']}]
+- {voice['guide']}
 
-{format_guides[fmt]}
+[오늘의 구조 및 분량]
+- {format_guides[fmt]}
+- {count_rule}
 
-[공통 말투 및 금지 규칙]
-1. 실제 사람이 쓴 것처럼 자연스러운 구어체(`~해요`, `~죠`, `~거든요`, `~더라고요`)를 쓰되, 매 글마다 도입 리듬과 표현이 겹치지 않게 생생하게 쓰세요.
-2. 문단은 모바일 가독성을 위해 1~3문장 단위로 끊어 `paragraphs` 배열에 넣으세요.
-3. **절대 금지**:
-   - "여러분은 어떻게 생각하시나요? 댓글로 알려주세요", "공감과 이웃추가 부탁드립니다", "앞으로도 좋은 글로 찾아뵙겠습니다" 같은 상투적 댓글/공감/이웃추가 유도 문구는 **절대 넣지 마세요.**
-   - 본문에 마크다운 기호(`**`, `###`, `- `)를 넣지 마세요. 강조할 단어만 가끔 `<strong>단어</strong>` 태그를 쓰세요.
-4. `thumb_lines` (정확히 3줄): 썸네일용 굵은 제목 (1줄 12자 이내, 2줄 16자 이내, 3줄 15자 이내).
-5. `highlight_quote`: 글에서 가장 울림 있는 1~2문장(35자 이내, 감성 글귀 카드 이미지 제작용).
-6. `summary_card`: 요약 카드가 필요한 포맷에서 사용할 3줄 요약 데이터 (각 항목 간결하게).
+[절대 금지 규칙]
+1. "안녕하세요, 밍팁입니다 :)" 같은 판에 박힌 첫인사를 매번 반복하지 마세요.
+2. "여러분은 어떻게 생각하시나요? 댓글로 알려주세요", "공감과 이웃추가 부탁드립니다", "앞으로도 좋은 글로 찾아뵙겠습니다" 같은 상투적 마무리 CTA는 **절대 쓰지 마세요.**
+3. 본문에 마크다운 기호(`**`, `###`, `- `)를 쓰지 마세요. 강조할 단어만 가끔 `<strong>단어</strong>` 태그를 쓰세요.
+4. `thumb_lines` (정확히 3줄): 썸네일용 굵은 제목 (1줄 12자 이내, 2줄 16자 이내, 3줄 15자 이내). 인물이 있다면 1줄이나 2줄에 자연스럽게 넣어도 좋습니다.
+5. `highlight_quote`: 글에서 가장 울림 있는 1~2문장(35자 이내, 감성 글귀 카드용).
+6. `summary_card`: `items` 개수를 오늘 글의 핵심 포인트 개수(2~4개)에 맞춰 간결하게 작성하세요.
 
 반드시 아래 JSON 스키마로만 응답하세요:
 {{
-  "titles": ["추천 제목 1", "추천 제목 2", "추천 제목 3"],
+  "titles": ["추천 제목 1 (가장 클릭하고 싶은 홈피드형)", "추천 제목 2", "추천 제목 3"],
   "thumb_lines": ["1줄", "2줄", "3줄"],
   "highlight_quote": "글에서 가장 울림 있는 핵심 한 문장",
   "intro_paragraphs": [
     {{"lines": ["문장1", "문장2"], "muted": false}}
   ],
   "why_section": null,
-  "comparison_rows": [
-    {{"situation": "상황", "before": "흔히 하는 말/반응", "after": "우아하게 바꾸는 한마디"}}
-  ],
+  "comparison_rows": [],
   "main_points": [
     {{
       "heading": "소제목",
@@ -388,21 +452,16 @@ def generate_post_content(api_key, topic_item, fmt):
   }},
   "hashtags": ["#태그1", "#태그2", "#태그3", "#태그4", "#태그5", "#태그6", "#태그7", "#태그8"],
   "summary_card": {{
-    "badge": "핵심 정리",
     "title_line1": "제목 1줄",
     "title_line2": "제목 2줄",
     "items": [
       {{"num": "01", "label": "포인트1", "quote": "핵심 문장1", "tip": "실천 팁1"}},
-      {{"num": "02", "label": "포인트2", "quote": "핵심 문장2", "tip": "실천 팁2"}},
-      {{"num": "03", "label": "포인트3", "quote": "핵심 문장3", "tip": "실천 팁3"}}
-    ],
-    "attitude_title": "함께 챙길 2가지",
-    "attitude_1": "① ...",
-    "attitude_2": "② ..."
+      {{"num": "02", "label": "포인트2", "quote": "핵심 문장2", "tip": "실천 팁2"}}
+    ]
   }}
 }}
 """
-    return gemini_generate_json(api_key, prompt, temperature=0.88)
+    return gemini_generate_json(api_key, prompt, temperature=0.9)
 
 
 def fit_font(draw, text, font_path, start_size, max_width, min_size=20):
@@ -471,7 +530,7 @@ def build_thumbnail_image(combo, thumb_lines, out_path):
 
     elif style == "center_dark_magazine":
         im = Image.open(bg_path).convert("RGB").resize((900, 900), Image.LANCZOS)
-        overlay = Image.new("RGBA", (900, 900), (18, 16, 15, 138))
+        overlay = Image.new("RGBA", (900, 900), (18, 16, 15, 140))
         im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
         draw = ImageDraw.Draw(im)
         draw.rectangle([42, 42, 858, 858], outline="#E6CFA8", width=2)
@@ -502,7 +561,7 @@ def build_thumbnail_image(combo, thumb_lines, out_path):
         bg_hex, fg_hex, acc_hex, _ = combo["poster_palette"]
         im = Image.new("RGB", (900, 900), bg_hex)
         right = Image.open(bg_path).convert("RGB").resize((900, 900), Image.LANCZOS)
-        right_crop = right.crop((210, 0, 690, 900))  # 480x900
+        right_crop = right.crop((210, 0, 690, 900))
         im.paste(right_crop, (420, 0))
         draw = ImageDraw.Draw(im)
         f1 = fit_font(draw, lines[0], FONT_SERIF_BOLD, 38, 340, 24)
@@ -518,7 +577,6 @@ def build_thumbnail_image(combo, thumb_lines, out_path):
 
 
 def build_quote_card_image(quote_text, combo, out_path):
-    """Minimalist 1-sentence editorial quote card (different look from summary card)."""
     bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
     W, H = 900, 560
     im = Image.new("RGB", (W, H), bg_hex)
@@ -547,51 +605,47 @@ def build_quote_card_image(quote_text, combo, out_path):
 
 
 def build_summary_card_image(card, theme, out_path):
-    W, H = 900, 1020
+    items = (card.get("items") or [])[:5]
+    if not items:
+        return None
+    W = 900
+    card_h = 152 if len(items) <= 3 else 132
+    gap = 18
+    H = 260 + len(items) * (card_h + gap) + 70
+
     bg = Image.new("RGB", (W, H), theme["box_bg"])
     draw = ImageDraw.Draw(bg)
 
-    f_num = ImageFont.truetype(FONT_GOTHIC_BOLD, 22)
-    f_sec = ImageFont.truetype(FONT_GOTHIC_BOLD, 23)
+    f_num = ImageFont.truetype(FONT_GOTHIC_BOLD, 21)
     f_foot = ImageFont.truetype(FONT_GOTHIC_REG, 19)
 
     draw.rounded_rectangle([28, 28, W - 28, H - 28], radius=22, fill="#FFFFFF", outline=theme["box_border"], width=2)
 
     t1 = card.get("title_line1", "")
     t2 = card.get("title_line2", "")
-    ft1 = fit_font(draw, t1, FONT_GOTHIC_BOLD, 38, 770, 26)
-    ft2 = fit_font(draw, t2, FONT_GOTHIC_BOLD, 38, 770, 26)
-    draw.text((64, 86), t1, font=ft1, fill=theme["text"])
-    draw.text((64, 140), t2, font=ft2, fill=theme["accent"])
-    draw.line([(64, 208), (W - 64, 208)], fill=theme["box_border"], width=2)
+    ft1 = fit_font(draw, t1, FONT_GOTHIC_BOLD, 36, 770, 26)
+    ft2 = fit_font(draw, t2, FONT_GOTHIC_BOLD, 36, 770, 26)
+    draw.text((64, 78), t1, font=ft1, fill=theme["text"])
+    draw.text((64, 130), t2, font=ft2, fill=theme["accent"])
+    draw.line([(64, 196), (W - 64, 196)], fill=theme["box_border"], width=2)
 
-    items = card.get("items", [])[:3]
-    y = 236
+    y = 224
     for idx, item in enumerate(items, 1):
         num = item.get("num", f"0{idx}")
         label = item.get("label", "")
         quote = item.get("quote", "")
         tip = item.get("tip", "")
-        draw.rounded_rectangle([64, y, W - 64, y + 160], radius=14, fill=theme["box_bg"], outline=theme["box_border"], width=1)
-        draw.rounded_rectangle([88, y + 22, 136, y + 54], radius=8, fill=theme["accent"])
-        draw.text((112, y + 38), num, font=f_num, fill="#FFFFFF", anchor="mm")
-        flabel = fit_font(draw, label, FONT_GOTHIC_BOLD, 23, 660, 18)
-        fquote = fit_font(draw, quote, FONT_GOTHIC_BOLD, 27, 720, 20)
-        ftip = fit_font(draw, "›  " + tip, FONT_GOTHIC_REG, 21, 720, 17)
-        draw.text((152, y + 26), label, font=flabel, fill=theme["muted"])
-        draw.text((88, y + 74), quote, font=fquote, fill=theme["text"])
-        draw.text((88, y + 116), "›  " + tip, font=ftip, fill=theme["muted"])
-        y += 180
-
-    draw.rounded_rectangle([64, y + 10, W - 64, y + 166], radius=14, fill=theme["accent"])
-    att_title = card.get("attitude_title", "함께 챙길 2가지")
-    att1 = card.get("attitude_1", "")
-    att2 = card.get("attitude_2", "")
-    draw.text((92, y + 34), att_title, font=f_sec, fill="#FDE68A")
-    fa1 = fit_font(draw, att1, FONT_GOTHIC_REG, 21, 720, 17)
-    fa2 = fit_font(draw, att2, FONT_GOTHIC_REG, 21, 720, 17)
-    draw.text((92, y + 80), att1, font=fa1, fill="#FFFFFF")
-    draw.text((92, y + 116), att2, font=fa2, fill="#FFFFFF")
+        draw.rounded_rectangle([64, y, W - 64, y + card_h], radius=14, fill=theme["box_bg"], outline=theme["box_border"], width=1)
+        draw.rounded_rectangle([88, y + 18, 134, y + 48], radius=8, fill=theme["accent"])
+        draw.text((111, y + 33), num, font=f_num, fill="#FFFFFF", anchor="mm")
+        flabel = fit_font(draw, label, FONT_GOTHIC_BOLD, 22, 660, 17)
+        fquote = fit_font(draw, quote, FONT_GOTHIC_BOLD, 25, 720, 19)
+        ftip = fit_font(draw, "›  " + tip, FONT_GOTHIC_REG, 20, 720, 16)
+        draw.text((150, y + 22), label, font=flabel, fill=theme["muted"])
+        draw.text((88, y + 62), quote, font=fquote, fill=theme["text"])
+        if tip:
+            draw.text((88, y + card_h - 36), "›  " + tip, font=ftip, fill=theme["muted"])
+        y += card_h + gap
 
     draw.text((W // 2, H - 52), "밍팁 노트", font=f_foot, fill=theme["muted"], anchor="mm")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -671,10 +725,10 @@ def render_comparison_table(rows, theme):
         f'<tr>'
         f'<th style="background:{theme["accent"]}; color:#fff; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left; width:22%;">상황</th>'
         f'<th style="background:{theme["box_bg"]}; color:{theme["muted"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left; width:36%;">피해야 할 반응</th>'
-        f'<th style="background:{theme["box_bg"]}; color:{theme["accent"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left; width:42%;">분위기 바꾸는 한마디</th>'
+        f'<th style="background:{theme["box_bg"]}; color:{theme["accent"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left; width:42%;">바꾸는 한마디</th>'
         f'</tr>'
     ]
-    for r in rows[:4]:
+    for r in rows[:5]:
         tr_html.append(
             f'<tr>'
             f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]};">{html_lib.escape(r.get("situation", ""))}</td>'
@@ -697,11 +751,9 @@ def render_img(url, alt_text, width=640):
 
 
 def build_post_html(date_str, slug, post_data, combo, thumb_path, body_imgs, out_html_path):
-    """
-    body_imgs: list of tuples (slot_key, label, local_path, remote_url)
-    """
     theme = combo["theme"]
     fmt = combo["format"]
+    voice = combo["voice"]
     d_thumb = to_data_uri(thumb_path)
     titles = post_data.get("titles", ["오늘의 관계·대화 원고"])
     main_title = titles[0]
@@ -722,6 +774,7 @@ def build_post_html(date_str, slug, post_data, combo, thumb_path, body_imgs, out
         blocks.append(render_comparison_table(post_data["comparison_rows"], theme))
 
     main_points = post_data.get("main_points", [])
+    mid_idx = max(1, len(main_points) // 2)
     for idx, pt in enumerate(main_points):
         if pt.get("heading"):
             blocks.append(render_h3(pt["heading"], theme))
@@ -729,9 +782,7 @@ def build_post_html(date_str, slug, post_data, combo, thumb_path, body_imgs, out
             blocks.append(render_callout(pt.get("callout_label", ""), pt["callout_quote"], theme))
         if idx == 0 and "scene1" in img_map:
             blocks.append(render_img(img_map["scene1"][1], f"{main_title} 본문 이미지 1"))
-        elif idx == 1 and "scene2" in img_map and len(main_points) <= 2:
-            blocks.append(render_img(img_map["scene2"][1], f"{main_title} 본문 이미지 2"))
-        elif idx == 2 and "scene2" in img_map:
+        elif idx == mid_idx and "scene2" in img_map:
             blocks.append(render_img(img_map["scene2"][1], f"{main_title} 본문 이미지 2"))
         for para in pt.get("paragraphs", []):
             blocks.append(render_para(para, theme))
@@ -812,7 +863,7 @@ def build_post_html(date_str, slug, post_data, combo, thumb_path, body_imgs, out
 <div class="toolbar">
   <div>
     <strong>📝 밍팁 노트 · 관계/대화 ({date_str})</strong><br>
-    <span style="font-size:12px; color:#d6ccc2;">포맷: <b>{fmt}</b> · 썸네일: <b>{combo["thumb_style"]}</b> · 테마: <b>{theme["name"]}</b> ({theme["body_size"]}px)</span>
+    <span style="font-size:12px; color:#d6ccc2;">말투: <b>{voice["label"]}</b> · 포맷: <b>{fmt}</b> · 썸네일: <b>{combo["thumb_style"]}</b> · {theme["body_size"]}px</span>
   </div>
   <div class="btn-group">
     {"".join(dl_buttons)}
@@ -824,7 +875,7 @@ def build_post_html(date_str, slug, post_data, combo, thumb_path, body_imgs, out
     <div style="margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid {theme["box_border"]};">
       <strong>📂 발행 카테고리 :</strong>
       <span style="background:{theme["accent"]}; color:#fff; padding:4px 10px; border-radius:6px; font-weight:bold; font-size:13px; margin-left:6px;">관계·대화</span>
-      <span style="font-size:13px; color:{theme["muted"]}; margin-left:8px;">(주제 설정: <b>일상·생각</b>)</span>
+      <span style="font-size:13px; color:{theme["muted"]}; margin-left:8px;">(주제 설정: <b>일상·생각</b> · 말투: <b>{voice["label"]}</b>)</span>
     </div>
     <strong>💡 추천 제목 3선</strong>
     <ol style="margin:8px 0 0 0; padding-left:20px;">
@@ -922,7 +973,7 @@ def send_post_set_to_telegram(bot_token, chat_id, idx, total, post_data, combo, 
     title_block = "\n".join(f"{i}. {t}" for i, t in enumerate(titles[:3], 1))
     caption = (
         f"📝 [밍팁 관계·대화 원고 {idx}/{total}]\n"
-        f"🎨 스타일: {combo['format']} / {combo['thumb_style']}\n"
+        f"🎙 말투: {combo['voice']['label']} | 🎨 {combo['format']} / {combo['thumb_style']}\n"
         f"📂 카테고리: 관계·대화 (주제: 일상·생각)\n\n"
         f"💡 추천 제목:\n{title_block}\n\n"
         f"✅ 1) 아래 HTML → 본문 복사→Ctrl+V\n"
@@ -962,13 +1013,13 @@ def run(count=2, push_git=True, dry_run=False):
 
     pending_sends = []
     for idx, topic_item in enumerate(selected, 1):
-        combo = pick_varied_combo(rot)
+        combo = pick_varied_combo(rot, topic_item)
         fmt = combo["format"]
         print(
-            f"\n=== [{idx}/{len(selected)}] {topic_item['topic']} | fmt={fmt} | thumb={combo['thumb_style']} | theme={combo['theme']['name']} ===",
+            f"\n=== [{idx}/{len(selected)}] {topic_item['topic']} | voice={combo['voice']['id']} | fmt={fmt} | thumb={combo['thumb_style']} ===",
             flush=True,
         )
-        post_data = generate_post_content(api_key, topic_item, fmt)
+        post_data = generate_post_content(api_key, topic_item, combo)
 
         post_dir_rel = f"generated/{date_str}/{topic_item['id']}"
         post_dir_abs = os.path.join(REPO_ROOT, "generated", date_str, topic_item["id"])
@@ -977,7 +1028,6 @@ def run(count=2, push_git=True, dry_run=False):
         p1 = os.path.join(post_dir_abs, "01.jpg")
         build_thumbnail_image(combo, post_data.get("thumb_lines", []), p1)
 
-        # Vary body image count & card type by format so posts never look templated
         body_imgs = []
         s1 = combo["scene_1"]
         s2 = combo["scene_2"]
@@ -988,8 +1038,9 @@ def run(count=2, push_git=True, dry_run=False):
 
         if fmt == "deep_column":
             p_card = os.path.join(post_dir_abs, "card.png")
-            build_summary_card_image(post_data.get("summary_card", {}), combo["theme"], p_card)
-            body_imgs.append(("card", "요약카드", p_card, raw_url(f"{post_dir_rel}/card.png")))
+            built = build_summary_card_image(post_data.get("summary_card", {}), combo["theme"], p_card)
+            if built:
+                body_imgs.append(("card", "요약카드", p_card, raw_url(f"{post_dir_rel}/card.png")))
         elif fmt in ("short_punchy", "before_after_table"):
             p_card = os.path.join(post_dir_abs, "quote.png")
             quote = post_data.get("highlight_quote") or (post_data.get("titles", [""])[0])
