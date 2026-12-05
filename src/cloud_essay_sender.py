@@ -692,15 +692,27 @@ def render_h3(title, theme):
     esc = html_lib.escape(title)
     if hs == "left_bar":
         st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; border-left:5px solid {acc}; padding-left:12px; margin:0; line-height:1.5;"
+        return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
     elif hs == "underline":
-        st = f"font-size:{sz}px; font-weight:bold; color:{acc}; border-bottom:2px solid {theme['box_border']}; padding-bottom:8px; margin:0; line-height:1.5;"
+        st = f"font-size:{sz}px; font-weight:bold; color:{acc}; margin:0; line-height:1.5;"
+        return (
+            f'<p><br></p>\n'
+            f'<hr style="border:none; border-top:1px solid {theme["box_border"]}; margin:0 0 16px 0;">\n'
+            f'<h3 style="{st}">{esc}</h3>\n<p><br></p>'
+        )
     elif hs == "soft_bar":
         st = f"font-size:{sz}px; font-weight:bold; color:{acc}; background:{theme['box_bg']}; padding:10px 14px; border-radius:6px; margin:0; line-height:1.5;"
+        return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
     elif hs == "book_rule":
-        st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; border-top:1px solid {theme['box_border']}; border-bottom:1px solid {theme['box_border']}; padding:10px 4px; margin:0; line-height:1.5;"
+        st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; margin:0; line-height:1.5;"
+        return (
+            f'<p><br></p>\n'
+            f'<hr style="border:none; border-top:1px solid {theme["box_border"]}; margin:0 0 14px 0;">\n'
+            f'<h3 style="{st}">{esc}</h3>\n<p><br></p>'
+        )
     else:
         st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; margin:0; line-height:1.5;"
-    return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
+        return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
 
 
 def render_callout(label, quote, theme):
