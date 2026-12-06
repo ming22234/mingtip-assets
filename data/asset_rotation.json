@@ -1,9 +1,9 @@
 {
-  "thumb_idx": 3,
-  "scene_idx": 6,
+  "thumb_idx": 0,
+  "scene_idx": 0,
   "format_idx": 2,
-  "thumb_style_idx": 1,
-  "theme_idx": 1,
-  "poster_idx": 1,
-  "voice_idx": 4
+  "thumb_style_idx": 3,
+  "theme_idx": 3,
+  "poster_idx": 3,
+  "voice_idx": 1
 }
