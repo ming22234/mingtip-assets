@@ -364,9 +364,10 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
 [절대 금지 규칙]
 1. "안녕하세요, 밍팁입니다 :)" 같은 판에 박힌 첫인사를 쓰지 마세요.
 2. "여러분은 어떻게 생각하시나요? 댓글로 알려주세요", "공감과 이웃추가 부탁드립니다" 같은 상투적 마무리 CTA를 절대 쓰지 마세요.
-3. 본문 텍스트에 마크다운 기호(`**`, `###`, `- `)를 넣지 마세요. 강조할 단어만 가끔 `<strong>단어</strong>`를 쓰세요.
-4. `thumb_lines`: 썸네일용 굵은 3줄 (1줄 12자 이내, 2줄 16자 이내, 3줄 15자 이내).
-5. `highlight_quote`: 이 글의 가장 울림 있는 핵심 한 문장 (34자 이내).
+3. 본문 텍스트에 마크다운 기호(`**`, `###`, `- `)를 넣지 마세요. 강조할 단어만 순수 `paragraph` 본문 문단에서만 가끔 `<strong>단어</strong>`를 쓰세요.
+4. **제목(`titles`), 썸네일(`thumb_lines`), 글귀(`highlight_quote`), 소제목(`subheading`), 콜아웃(`callout`), 표(`table`), 질문(`question`), 루틴 제목(`title`)에는 `<strong>` 등 HTML 태그를 절대 넣지 마세요.**
+5. `thumb_lines`: 썸네일용 굵은 3줄 (1줄 12자 이내, 2줄 16자 이내, 3줄 15자 이내).
+6. `highlight_quote`: 이 글의 가장 울림 있는 핵심 한 문장 (34자 이내, HTML 태그 금지).
 
 반드시 아래 JSON 스키마로만 응답하세요 (`blocks` 배열 안에 필요한 타입만 자유롭게 조합):
 {{
@@ -415,10 +416,14 @@ def wrap_korean(draw, text, font, max_width):
     return lines
 
 
+def strip_tags(text):
+    return re.sub(r"<[^>]+>", "", str(text or "")).replace("**", "").strip()
+
+
 def build_thumbnail_image(combo, thumb_lines, out_path):
     style = combo["thumb_style"]
     bg_path = combo["thumb_bg"]
-    lines = [l.strip() for l in (thumb_lines + ["", "", ""])[:3]]
+    lines = [strip_tags(l) for l in (thumb_lines + ["", "", ""])[:3]]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
     if style == "top_editorial":
@@ -499,6 +504,7 @@ def build_thumbnail_image(combo, thumb_lines, out_path):
 
 
 def build_quote_card_image(quote_text, combo, out_path):
+    quote_text = strip_tags(quote_text)
     bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
     W, H = 900, 540
     im = Image.new("RGB", (W, H), bg_hex)
@@ -554,7 +560,7 @@ def render_h3(title, theme):
     hs = theme["h3_style"]
     acc = theme["accent"]
     sz = theme["h3_size"]
-    esc = html_lib.escape(title)
+    esc = html_lib.escape(strip_tags(title))
     if hs == "left_bar":
         st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; border-left:5px solid {acc}; padding-left:12px; margin:0; line-height:1.5;"
         return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
@@ -575,17 +581,19 @@ def render_h3(title, theme):
 
 
 def render_callout(label, text, theme):
-    label_html = f'<span style="font-size:13px; color:{theme["accent"]}; font-weight:bold;">{html_lib.escape(label)}</span><br>' if label else ""
+    clean_label = strip_tags(label)
+    clean_text = strip_tags(text)
+    label_html = f'<span style="font-size:13px; color:{theme["accent"]}; font-weight:bold;">{html_lib.escape(clean_label)}</span><br>' if clean_label else ""
     return (
         '<table style="width:100%; border-collapse:collapse; margin:0;"><tbody><tr>'
         f'<td style="background:{theme["box_bg"]}; border:1px solid {theme["box_border"]}; border-left:4px solid {theme["accent"]}; padding:15px 18px; line-height:1.7;">'
-        f'{label_html}<strong style="font-size:{theme["body_size"]+1.5}px; color:{theme["text"]};">{html_lib.escape(text)}</strong>'
+        f'{label_html}<strong style="font-size:{theme["body_size"]+1.5}px; color:{theme["text"]};">{html_lib.escape(clean_text)}</strong>'
         '</td></tr></tbody></table>\n<p><br></p>'
     )
 
 
 def render_checklist(block, theme):
-    title = block.get("title", "자가진단 체크리스트")
+    title = strip_tags(block.get("title", "자가진단 체크리스트"))
     items = block.get("items", [])
     footer = block.get("footer", "")
     rows_html = "".join(
@@ -608,7 +616,7 @@ def render_table(block, theme):
     if not rows:
         return ""
     h_cells = "".join(
-        f'<th style="background:{theme["accent"] if i == 0 else theme["box_bg"]}; color:{"#fff" if i == 0 else theme["text"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left;">{html_lib.escape(str(h))}</th>'
+        f'<th style="background:{theme["accent"] if i == 0 else theme["box_bg"]}; color:{"#fff" if i == 0 else theme["text"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left;">{html_lib.escape(strip_tags(h))}</th>'
         for i, h in enumerate(headers[:3])
     )
     body_rows = []
@@ -619,9 +627,9 @@ def render_table(block, theme):
             vals = list(r) + ["", "", ""]
         body_rows.append(
             f'<tr>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]}; width:24%;">{html_lib.escape(str(vals[0] or f"항목 {idx}"))}</td>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; color:{theme["muted"]}; width:36%;">{html_lib.escape(str(vals[1]))}</td>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["accent"]}; width:40%;">{html_lib.escape(str(vals[2]))}</td>'
+            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]}; width:24%;">{html_lib.escape(strip_tags(vals[0]) or f"항목 {idx}")}</td>'
+            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; color:{theme["muted"]}; width:36%;">{html_lib.escape(strip_tags(vals[1]))}</td>'
+            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["accent"]}; width:40%;">{html_lib.escape(strip_tags(vals[2]))}</td>'
             f'</tr>'
         )
     return (
@@ -631,7 +639,7 @@ def render_table(block, theme):
 
 
 def render_qa_pair(block, theme):
-    q = block.get("question", "")
+    q = strip_tags(block.get("question", ""))
     paras = block.get("paragraphs", [])
     out = [
         '<p><br></p>',
@@ -649,8 +657,8 @@ def render_qa_pair(block, theme):
 
 
 def render_routine_step(block, theme):
-    badge = block.get("time_badge", "루틴")
-    title = block.get("title", "")
+    badge = strip_tags(block.get("time_badge", "루틴"))
+    title = strip_tags(block.get("title", ""))
     paras = block.get("paragraphs", [])
     out = [
         '<p><br></p>',
@@ -680,7 +688,7 @@ def build_post_html(date_str, slug, topic_item, post_data, combo, thumb_path, bo
     voice = combo["voice"]
     category = topic_item.get("category", "관계·대화")
     d_thumb = to_data_uri(thumb_path)
-    titles = post_data.get("titles", [topic_item["topic"]])
+    titles = [strip_tags(t) for t in post_data.get("titles", [topic_item["topic"]])]
     main_title = titles[0]
 
     raw_blocks = post_data.get("blocks", [])
@@ -872,7 +880,7 @@ def telegram_multipart(bot_token, method, fields, file_field, file_path):
 
 
 def send_post_set_to_telegram(bot_token, chat_id, idx, total, topic_item, post_data, combo, thumb_path, html_path):
-    titles = post_data.get("titles", [])
+    titles = [strip_tags(t) for t in post_data.get("titles", [])]
     title_block = "\n".join(f"{i}. {t}" for i, t in enumerate(titles[:3], 1))
     cat = topic_item.get("category", "관계·대화")
     caption = (
