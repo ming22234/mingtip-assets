@@ -286,19 +286,37 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
     figure = topic_item.get("figure", "").strip()
 
     archetype_specs = {
-        "story_essay": "1인칭 현실 경험담(1,500~2,000자). 번호·표·체크리스트 없이 `paragraph`와 자연스러운 `subheading` 2~3개로만 구성.",
-        "self_checklist": "자가진단 체크리스트형(1,600~2,200자). 현실 도입 → `checklist` 블록(5~6개 찔리는 항목 + 해석 1줄) → 핵심 2~3개만 현실 해법 풀이.",
-        "qa_counseling": "현실 고민 Q&A 상담형(1,700~2,200자). 짧은 도입 → 실제 4050이 가장 많이 겪는 고민 3개를 `qa_pair` 블록으로 현실 답변.",
-        "versus_compare": "VS 비교·반전형(1,600~2,200자). 통념 깨는 도입 → `table` 블록(3~4개 행) → 가장 의외인 포인트 2~3개만 짧고 명쾌하게 해설.",
-        "daily_routine": "시간대별 하루 루틴형(1,600~2,100자). 공감 도입 → `routine_step` 블록 3개(아침/낮/저녁 등) + 바로 시작할 1가지 팁.",
-        "insight_column": "명강연·연구 인사이트형(1,700~2,300자). 흥미로운 현실 질문으로 시작 → 핵심 메시지 `callout` 1개 → 일상 적용법 2~3개.",
+        "story_essay": (
+            "1인칭 현실 경험담(1,500~2,000자). 오직 `paragraph`와 `subheading`(2~3개)만 사용하세요. "
+            "다른 블록 타입(`checklist`, `table`, `qa_pair`)은 절대 넣지 마세요."
+        ),
+        "self_checklist": (
+            "자가진단 체크리스트형(1,600~2,100자). 현실 도입 `paragraph` 2~3개 → `checklist` 블록 **딱 1개**(5~6개 항목) → "
+            "핵심 2~3개만 `subheading` + `paragraph`로 현실 해법 풀이. `table`, `qa_pair`, `callout` 금지."
+        ),
+        "qa_counseling": (
+            "현실 고민 Q&A 상담형(1,600~2,200자). 짧은 도입 `paragraph` 2개 → `qa_pair` 블록 3개 → 짧은 마무리 `paragraph` 2개. "
+            "`table`, `checklist`, `callout` 금지."
+        ),
+        "versus_compare": (
+            "VS 비교·반전형(1,600~2,100자). 통념 깨는 도입 `paragraph` 2~3개 → `table` 블록 **딱 1개**(3~4행) → "
+            "핵심 2~3개만 `subheading` + `paragraph`로 해설. `checklist`, `qa_pair`, `callout` 금지."
+        ),
+        "daily_routine": (
+            "시간대별 하루 루틴형(1,500~2,000자). 공감 도입 `paragraph` 2개 → `subheading`(예: `아침 5분, ...`, `저녁 5분, ...`) 3개와 각 `paragraph` 2~3개 → 짧은 마무리. "
+            "`table`, `checklist`, `qa_pair`, `callout` 금지."
+        ),
+        "insight_column": (
+            "명강연·연구 인사이트형(1,600~2,200자). 현실 질문 도입 `paragraph` 2~3개 → 핵심 문장 `highlight` **딱 1개** → "
+            "`subheading` 2~3개와 `paragraph`로 일상 적용법 풀이. `table`, `checklist`, `qa_pair` 금지."
+        ),
     }
 
     figure_note = f"- 핵심 인물/출처: **{figure}** (널리 알려진 핵심 메시지 위주, 가짜 날짜·허구 인터뷰 금지)\n" if figure else ""
 
     prompt = f"""
 당신은 조회수가 잘 나오는 40대 한국인 생활·공감 네이버 블로거입니다.
-실제 30~50대 여성이 모바일로 1분 만에 끝까지 읽고 공감·저장하는 글을 작성하세요.
+실제 30~50대 여성이 모바일로 1분 만에 끝까지 읽고 공감하는 담백하고 인간적인 글을 작성하세요.
 
 [오늘의 주제]
 - 분야: {topic_item['pillar']}
@@ -312,55 +330,50 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
 - {voice['guide']}
 - **반말(`~다`, `~한다`) 금지. 반드시 존댓말로 일관되게 쓰세요.**
 
-[글 구조 및 분량]
+[글 구조 및 분량 — 반드시 한 가지 구조만 깔끔하게!]
 - {archetype_specs[arch]}
-- **분량은 공백 포함 1,500~2,200자** (절대 2,500자 넘기지 마세요! 모바일 완독률이 핵심입니다.)
-- **모바일 1줄 1호흡**: 각 `paragraph`의 `lines`는 **한 줄당 14~24자 내외의 짧은 문장 2~3줄**로 끊어 쓰세요.
+- **분량은 공백 포함 1,500~2,100자** (모바일 1분 완독 호흡).
+- **인간적인 줄바꿈**: 각 `paragraph`의 `lines`는 **2~3문장(한 줄 18~28자 내외)**으로 자연스럽게 쓰고, 문단과 문단 사이에 빈 줄이 들어가도록 구성하세요.
+- 서식 기교를 남발하지 마세요! 여러 블록 타입을 한 글에 섞어 넣지 말고 위 지정 구조만 담백하게 쓰세요.
 
 [AI 티 완전 제거 — 절대 금지 표현]
-- 아래 같은 AI 문학투·추상어는 **절대 쓰지 마세요**:
-  `인생의 정오`, `오후의 볕`, `햇살이 길게 늘어지는`, `차 한 잔의 여유`, `온전히 나만의 시간`, `오롯이`, `고귀한 갑옷`, `무방비한 노출`, `경제적 존엄성`, `무거운 에너지`, `독보적인 품격`, `각자의 궤도`, `풍요롭게 만들어`, `유물`
-- 첫 3줄에 날씨/햇살 묘사 금지! 바로 **구체적인 현실 장면·숫자·생활 단어**(예: 카드 명세서, 학원비, 식비 10만 원, 냉장고 소스, 종량제 봉투, 당근마켓, 단톡방, 5분 루틴, 40대 평균 등)로 시작하세요.
+- 금지어: `인생의 정오`, `오후의 볕`, `햇살이 길게 늘어지는`, `차 한 잔의 여유`, `온전히 나만의 시간`, `오롯이`, `고귀한 갑옷`, `무방비한 노출`, `경제적 존엄성`, `무거운 에너지`, `독보적인 품격`, `각자의 궤도`, `풍요롭게 만들어`, `유물`
+- 첫 2~3줄에 날씨/햇살 묘사 금지! 바로 **구체적인 현실 장면·숫자·생활 단어**(카드 명세서, 학원비, 식비, 냉장고, 종량제 봉투, 당근마켓, 단톡방, 5분 등)로 시작하세요.
 - "안녕하세요, 밍팁입니다 :)", "댓글로 알려주세요", "공감과 이웃추가 부탁드립니다" 금지.
 
-[제목 및 이미지 텍스트 규칙 — 매우 중요]
-1. `titles` 3개: 시적·추상적 제목 금지! 반드시 **`[현실 따옴표 또는 구체적 숫자] + [40대/50대 검색 키워드] + [명확한 결론]`**으로 작성하세요.
-   (좋은 예: `"월 600 버는데 왜 늘 빠듯할까" 40대 집 돈 새는 곳 3곳`, `미니멀라이프 요요 막는 법, 버리기 말고 '이 기준'만 지키세요`)
-2. **HTML 태그 금지 영역**: `titles`, `thumb_lines`, `tldr_card`, `visual_card`, `highlight_quote`, `subheading`, `callout`, `table`, `qa_pair.question`, `routine_step.title`에는 `<strong>` 같은 HTML 태그를 절대 넣지 마세요! (`<strong>`은 오직 `paragraph` 본문 문단에서만 가끔 사용)
-3. `tldr_card`: 글 상단에 들어갈 핵심 요약 Q&A 그래픽 카드용 (`q`: 28자 이내 핵심 질문, `a`: 55자 이내 명쾌한 한 줄 답).
-4. `visual_card`: 본문 중간에 들어갈 고유 인포그래픽 카드용 (`title`: 18자 이내, `rows`: 정확히 3~4개 항목 — 각 항목 `left` 10자 이내, `right` 26자 이내).
-5. `highlight_quote`: 글 마지막에 저장하고 싶은 현실 한 줄/실천 문장 (32자 이내).
+[제목 및 이미지 텍스트 규칙]
+1. `titles` 3개: 시적·추상적 제목 금지! **`[현실 따옴표 또는 구체적 숫자] + [40대/50대 검색 키워드] + [명확한 결론]`**으로 작성.
+2. **HTML 태그 금지 영역**: `titles`, `thumb_lines`, `tldr_card`, `visual_card`, `highlight_quote`, `subheading`, `highlight`, `table`, `qa_pair.question`에는 `<strong>` 등 HTML 태그를 절대 넣지 마세요. (`<strong>`은 오직 `paragraph` 본문에서만 가끔 사용)
+3. `tldr_card`: 상단 핵심 요약 Q&A 그래픽 카드용 (`q`: 28자 이내, `a`: 55자 이내).
+4. `visual_card`: 본문 중간 고유 인포그래픽 카드용 (`title`: 18자 이내, `rows`: 3개 항목 — `left` 10자 이내, `right` 26자 이내).
+5. `highlight_quote`: 마지막 저장용 현실 한 줄 (32자 이내).
 
-반드시 아래 JSON 스키마로만 응답하세요:
+반드시 아래 JSON 스키마로만 응답하세요 (`blocks`에는 오늘 아키타입에 허용된 타입만 사용):
 {{
   "titles": ["고클릭 제목 1", "고클릭 제목 2", "고클릭 제목 3"],
   "thumb_lines": ["따옴표/숫자 훅 (12자 이내)", "핵심 상황 (15자 이내)", "결론 (14자 이내)"],
-  "tldr_card": {{
-    "q": "핵심 질문 (28자 이내)",
-    "a": "핵심 요약 답변 (55자 이내)"
-  }},
+  "tldr_card": {{"q": "핵심 질문", "a": "핵심 요약 답변"}},
   "visual_card": {{
-    "title": "한눈에 보는 핵심 정리 (18자 이내)",
+    "title": "한눈에 보는 핵심 정리",
     "rows": [
-      {{"left": "항목1", "right": "구체적 핵심 내용 1 (26자 이내)"}},
-      {{"left": "항목2", "right": "구체적 핵심 내용 2 (26자 이내)"}},
-      {{"left": "항목3", "right": "구체적 핵심 내용 3 (26자 이내)"}}
+      {{"left": "항목1", "right": "구체적 핵심 내용 1"}},
+      {{"left": "항목2", "right": "구체적 핵심 내용 2"}},
+      {{"left": "항목3", "right": "구체적 핵심 내용 3"}}
     ]
   }},
-  "highlight_quote": "저장하고 싶은 현실 한 줄 (32자 이내)",
+  "highlight_quote": "저장하고 싶은 현실 한 줄",
   "blocks": [
-    {{"type": "paragraph", "lines": ["짧은 1줄", "짧은 2줄"], "muted": false}},
+    {{"type": "paragraph", "lines": ["자연스러운 첫 문장", "이어지는 두 번째 문장"]}},
     {{"type": "subheading", "text": "소제목"}},
-    {{"type": "callout", "label": "핵심 기준", "text": "강조 문장"}},
+    {{"type": "highlight", "text": "글에서 강조할 핵심 한 문장"}},
     {{"type": "checklist", "title": "자가진단 체크리스트", "items": ["항목1", "항목2"], "footer": "3개 이상 해당되면~"}},
     {{"type": "table", "headers": ["항목", "흔한 실수", "바꾸는 한 끗"], "rows": [["행1-1", "행1-2", "행1-3"]]}},
-    {{"type": "qa_pair", "question": "Q. 실제 고민 질문", "paragraphs": [["짧은 답변 1줄", "짧은 답변 2줄"]]}},
-    {{"type": "routine_step", "time_badge": "아침 5분", "title": "루틴 제목", "paragraphs": [["짧은 설명 1줄", "짧은 설명 2줄"]]}}
+    {{"type": "qa_pair", "question": "Q. 실제 고민 질문", "paragraphs": [["답변 첫 문장", "답변 두 번째 문장"]]}}
   ],
   "hashtags": ["#40대검색태그1", "#태그2", "#태그3", "#태그4", "#태그5", "#태그6", "#태그7", "#태그8"]
 }}
 """
-    return gemini_generate_json(api_key, prompt, temperature=0.88)
+    return gemini_generate_json(api_key, prompt, temperature=0.85)
 
 
 def fit_font(draw, text, font_path, start_size, max_width, min_size=20):
@@ -603,52 +616,45 @@ def render_para_lines(lines, theme, muted=False):
 
 
 def render_h3(title, theme):
-    hs = theme["h3_style"]
-    acc = theme["accent"]
-    sz = theme["h3_size"]
+    """Clean, natural human-blogger subheading (no flashy background boxes that break on paste)."""
     esc = html_lib.escape(strip_tags(title))
-    if hs == "left_bar":
-        st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; border-left:5px solid {acc}; padding-left:12px; margin:0; line-height:1.5;"
-        return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
-    elif hs == "top_rule":
-        st = f"font-size:{sz}px; font-weight:bold; color:{acc}; margin:0; line-height:1.5;"
-        return f'<p><br></p>\n<hr style="border:none; border-top:1px solid {theme["box_border"]}; margin:0 0 14px 0;">\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
-    elif hs == "soft_bar":
-        st = f"font-size:{sz}px; font-weight:bold; color:{acc}; background:{theme['box_bg']}; padding:10px 14px; border-radius:6px; margin:0; line-height:1.5;"
-        return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
-    else:
-        st = f"font-size:{sz}px; font-weight:bold; color:{theme['text']}; margin:0; line-height:1.5;"
-        return f'<p><br></p>\n<h3 style="{st}">{esc}</h3>\n<p><br></p>'
-
-
-def render_callout(label, text, theme):
-    clean_label = strip_tags(label)
-    clean_text = strip_tags(text)
-    label_html = f'<span style="font-size:13px; color:{theme["accent"]}; font-weight:bold;">{html_lib.escape(clean_label)}</span><br>' if clean_label else ""
+    col = theme["accent"] if theme["h3_style"] in ("top_rule", "soft_bar") else theme["text"]
+    hr = f'<hr style="border:none; border-top:1px solid {theme["box_border"]}; margin:0 0 14px 0;">\n' if theme["h3_style"] == "top_rule" else ""
     return (
-        '<table style="width:100%; border-collapse:collapse; margin:0;"><tbody><tr>'
-        f'<td style="background:{theme["box_bg"]}; border:1px solid {theme["box_border"]}; border-left:4px solid {theme["accent"]}; padding:15px 18px; line-height:1.7;">'
-        f'{label_html}<strong style="font-size:{theme["body_size"]+1}px; color:{theme["text"]};">{html_lib.escape(clean_text)}</strong>'
-        '</td></tr></tbody></table>\n<p><br></p>'
+        f'<p><br></p>\n{hr}'
+        f'<p style="font-size:{theme["h3_size"]}px; font-weight:bold; color:{col}; line-height:1.5; margin:0;">{esc}</p>\n'
+        f'<p><br></p>'
+    )
+
+
+def render_highlight(text, theme):
+    """Natural bold accent line instead of heavy table callout box."""
+    clean_text = strip_tags(text)
+    if not clean_text:
+        return ""
+    return (
+        f'<p style="font-size:{theme["body_size"]+1}px; font-weight:bold; color:{theme["accent"]}; line-height:1.8; margin:0;">'
+        f'{html_lib.escape(clean_text)}</p>\n<p><br></p>'
     )
 
 
 def render_checklist(block, theme):
+    """Clean human-style checklist using simple lines (never breaks in SmartEditor)."""
     title = strip_tags(block.get("title", "자가진단 체크리스트"))
     items = block.get("items", [])
-    footer = block.get("footer", "")
-    rows_html = "".join(
-        f'<div style="margin:0 0 10px 0; font-size:{theme["body_size"]}px; line-height:1.7; color:{theme["text"]};">☐ &nbsp;{sanitize_inline(it)}</div>'
-        for it in items
-    )
-    foot_html = f'<div style="margin-top:12px; padding-top:10px; border-top:1px solid {theme["box_border"]}; font-size:14px; font-weight:bold; color:{theme["accent"]};">{sanitize_inline(footer)}</div>' if footer else ""
-    return (
-        '<table style="width:100%; border-collapse:collapse; margin:0;"><tbody><tr>'
-        f'<td style="background:{theme["box_bg"]}; border:1px solid {theme["box_border"]}; padding:20px 22px;">'
-        f'<div style="font-size:17px; font-weight:bold; color:{theme["accent"]}; margin-bottom:14px;">✔ {html_lib.escape(title)}</div>'
-        f'{rows_html}{foot_html}'
-        '</td></tr></tbody></table>\n<p><br></p>'
-    )
+    footer = strip_tags(block.get("footer", ""))
+    out = [
+        '<p><br></p>',
+        f'<p style="font-size:{theme["h3_size"]-1}px; font-weight:bold; color:{theme["accent"]}; line-height:1.6; margin:0;">✔ {html_lib.escape(title)}</p>',
+        '<p><br></p>',
+    ]
+    lines_html = "<br>".join(f'☐ {sanitize_inline(it)}' for it in items)
+    out.append(f'<p style="font-size:{theme["body_size"]}px; line-height:2.0; color:{theme["text"]}; margin:0;">{lines_html}</p>')
+    out.append('<p><br></p>')
+    if footer:
+        out.append(f'<p style="font-size:{theme["body_size"]}px; font-weight:bold; color:{theme["accent"]}; line-height:1.8; margin:0;">{html_lib.escape(footer)}</p>')
+        out.append('<p><br></p>')
+    return "\n".join(out)
 
 
 def render_table(block, theme):
@@ -657,8 +663,8 @@ def render_table(block, theme):
     if not rows:
         return ""
     h_cells = "".join(
-        f'<th style="background:{theme["accent"] if i == 0 else theme["box_bg"]}; color:{"#fff" if i == 0 else theme["text"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left;">{html_lib.escape(strip_tags(h))}</th>'
-        for i, h in enumerate(headers[:3])
+        f'<th style="background:{theme["box_bg"]}; color:{theme["text"]}; padding:10px 12px; border:1px solid {theme["box_border"]}; text-align:left; font-weight:bold;">{html_lib.escape(strip_tags(h))}</th>'
+        for h in headers[:3]
     )
     body_rows = []
     for idx, r in enumerate(rows[:5], 1):
@@ -668,9 +674,9 @@ def render_table(block, theme):
             vals = list(r) + ["", "", ""]
         body_rows.append(
             f'<tr>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]}; width:24%;">{html_lib.escape(strip_tags(vals[0]) or f"항목 {idx}")}</td>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; color:{theme["muted"]}; width:36%;">{html_lib.escape(strip_tags(vals[1]))}</td>'
-            f'<td style="padding:11px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["accent"]}; width:40%;">{html_lib.escape(strip_tags(vals[2]))}</td>'
+            f'<td style="padding:10px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["text"]}; width:24%;">{html_lib.escape(strip_tags(vals[0]) or f"항목 {idx}")}</td>'
+            f'<td style="padding:10px 12px; border:1px solid {theme["box_border"]}; color:{theme["muted"]}; width:36%;">{html_lib.escape(strip_tags(vals[1]))}</td>'
+            f'<td style="padding:10px 12px; border:1px solid {theme["box_border"]}; font-weight:bold; color:{theme["accent"]}; width:40%;">{html_lib.escape(strip_tags(vals[2]))}</td>'
             f'</tr>'
         )
     return (
@@ -680,14 +686,12 @@ def render_table(block, theme):
 
 
 def render_qa_pair(block, theme):
+    """Natural human Q&A style using bold colored Q line + clean blank-line paragraphs."""
     q = strip_tags(block.get("question", ""))
     paras = block.get("paragraphs", [])
     out = [
         '<p><br></p>',
-        '<table style="width:100%; border-collapse:collapse; margin:0;"><tbody><tr>'
-        f'<td style="background:{theme["box_bg"]}; border-left:4px solid {theme["accent"]}; padding:13px 16px; font-size:{theme["body_size"]+1}px; font-weight:bold; color:{theme["accent"]}; line-height:1.6;">'
-        f'{html_lib.escape(q)}'
-        '</td></tr></tbody></table>',
+        f'<p style="font-size:{theme["body_size"]+1.5}px; font-weight:bold; color:{theme["accent"]}; line-height:1.6; margin:0;">{html_lib.escape(q)}</p>',
         '<p><br></p>',
     ]
     for p_lines in paras:
@@ -698,16 +702,11 @@ def render_qa_pair(block, theme):
 
 
 def render_routine_step(block, theme):
-    badge = strip_tags(block.get("time_badge", "루틴"))
+    badge = strip_tags(block.get("time_badge", ""))
     title = strip_tags(block.get("title", ""))
+    heading = f"{badge} — {title}" if badge else title
     paras = block.get("paragraphs", [])
-    out = [
-        '<p><br></p>',
-        f'<hr style="border:none; border-top:1px solid {theme["box_border"]}; margin:0 0 14px 0;">',
-        f'<p style="margin:0 0 6px 0;"><span style="background:{theme["accent"]}; color:#fff; padding:3px 10px; border-radius:4px; font-size:13px; font-weight:bold;">{html_lib.escape(badge)}</span></p>',
-        f'<h3 style="font-size:{theme["h3_size"]}px; font-weight:bold; color:{theme["text"]}; margin:0; line-height:1.5;">{html_lib.escape(title)}</h3>',
-        '<p><br></p>',
-    ]
+    out = [render_h3(heading, theme)]
     for p_lines in paras:
         if isinstance(p_lines, str):
             p_lines = [p_lines]
@@ -749,8 +748,8 @@ def build_post_html(date_str, slug, topic_item, post_data, combo, thumb_path, bo
             rendered.append(render_para_lines(blk.get("lines", []), theme, muted=blk.get("muted", False)))
         elif btype == "subheading":
             rendered.append(render_h3(blk.get("text", ""), theme))
-        elif btype == "callout":
-            rendered.append(render_callout(blk.get("label", ""), blk.get("text", ""), theme))
+        elif btype in ("callout", "highlight"):
+            rendered.append(render_highlight(blk.get("text", ""), theme))
         elif btype == "checklist":
             rendered.append(render_checklist(blk, theme))
         elif btype == "table":
