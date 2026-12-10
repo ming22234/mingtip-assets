@@ -186,7 +186,7 @@ def replenish_topics_if_needed(api_key, topics, needed):
 archetype은 6가지 중 골고루 배정: `story_essay`, `self_checklist`, `qa_counseling`, `versus_compare`, `daily_routine`, `insight_column`
 
 출력 JSON 배열:
-[{{"id": "auto-01", "pillar": "분야", "category": "카테고리", "archetype": "아키타입", "figure": "", "topic": "주제", "angle": "구체적 현실 전개"}}]
+[{{"id": "auto-01", "keyword": "실제 네이버 검색 키워드 (예: 40대 부부 생활비)", "pillar": "분야", "category": "카테고리", "archetype": "아키타입", "figure": "", "topic": "주제", "angle": "구체적 현실 전개"}}]
 """
     new_items = gemini_generate_json(api_key, prompt, temperature=0.92)
     stamp = datetime.datetime.now().strftime("%m%d%H%M")
@@ -194,6 +194,7 @@ archetype은 6가지 중 골고루 배정: `story_essay`, `self_checklist`, `qa_
         if item.get("topic") and item["topic"] not in used_titles:
             topics.append({
                 "id": f"auto-{stamp}-{idx:02d}",
+                "keyword": item.get("keyword", ""),
                 "pillar": item.get("pillar", "살림·집 정리·공간"),
                 "category": item.get("category", "살림·생활"),
                 "archetype": item.get("archetype", "story_essay"),
@@ -285,6 +286,7 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
     arch = combo["archetype"]
     voice = combo["voice"]
     figure = topic_item.get("figure", "").strip()
+    keyword = topic_item.get("keyword", "").strip()
 
     archetype_specs = {
         "story_essay": (
@@ -314,6 +316,12 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
     }
 
     figure_note = f"- 핵심 인물/출처: **{figure}** (널리 알려진 핵심 메시지 위주, 가짜 날짜·허구 인터뷰 금지)\n" if figure else ""
+    keyword_note = (
+        f"- **필수 네이버 검색 키워드**: `{keyword}`\n"
+        f"  → 추천 제목 1번(`titles[0]`)의 앞쪽에 `{keyword}`를 반드시 자연스럽게 포함하고, 본문에도 2~3회 자연스럽게 녹이세요. 첫 번째 해시태그도 `#{keyword.replace(' ', '')}`로 넣으세요.\n"
+        if keyword
+        else ""
+    )
 
     prompt = f"""
 당신은 조회수가 잘 나오는 40대 한국인 생활·공감 네이버 블로거입니다.
@@ -323,7 +331,7 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
 - 분야: {topic_item['pillar']}
 - 주제: {topic_item['topic']}
 - 전개 방향: {topic_item['angle']}
-{figure_note}
+{keyword_note}{figure_note}
 [최근 발행 글 — 비슷한 도입·조언 반복 금지]
 {json.dumps(recent_titles, ensure_ascii=False)}
 
