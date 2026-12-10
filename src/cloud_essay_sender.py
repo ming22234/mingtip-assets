@@ -277,6 +277,7 @@ def pick_varied_combo(rot, topic_item):
         "theme": theme,
         "poster_palette": poster_palette,
         "thumb_bg": t_path,
+        "card_skin": rot["poster_idx"] % 3,
     }
 
 
@@ -496,92 +497,109 @@ def build_thumbnail_image(combo, thumb_lines, seed_str, out_path):
     return out_path
 
 
-def build_tldr_card_image(tldr, theme, out_path):
-    """Unique top Q&A summary graphic card (modeled on high-retention Naver blogs)."""
-    q = strip_tags(tldr.get("q", ""))
-    a = strip_tags(tldr.get("a", ""))
-    W, H = 900, 440
-    im = Image.new("RGB", (W, H), "#FFFFFF")
-    draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle([20, 20, W - 20, H - 20], radius=20, fill=theme["box_bg"], outline=theme["box_border"], width=2)
-    draw.rounded_rectangle([54, 52, 244, 94], radius=21, fill=theme["accent"])
-    f_badge = ImageFont.truetype(FONT_GOTHIC_BOLD, 21)
-    draw.text((149, 73), "핵심 10초 요약", font=f_badge, fill="#FFFFFF", anchor="mm")
-
-    fq = fit_font(draw, f"Q. {q}", FONT_GOTHIC_BOLD, 29, 790, 21)
-    draw.text((54, 124), f"Q. {q}", font=fq, fill=theme["text"])
-    draw.line([(54, 182), (W - 54, 182)], fill=theme["box_border"], width=2)
-
-    fa = ImageFont.truetype(FONT_GOTHIC_BOLD, 26)
-    wrapped = wrap_korean(draw, f"A. {a}", fa, 790)[:3]
-    for idx, line in enumerate(wrapped):
-        draw.text((54, 214 + idx * 48), line, font=fa, fill=theme["accent"] if idx == 0 else theme["text"])
-
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    im.save(out_path, optimize=True)
-    return out_path
-
-
-def build_visual_infographic_image(vcard, theme, out_path):
-    """Unique per-post structured infographic card matching the post's exact content."""
+def build_visual_infographic_image(vcard, combo, out_path):
+    """Tight, zero-dead-whitespace editorial summary image with 3 rotating skins (no AI pill badges)."""
     title = strip_tags(vcard.get("title", "핵심 포인트 정리"))
     rows = (vcard.get("rows") or [])[:4]
     if not rows:
         return None
+
+    theme = combo["theme"]
+    skin = combo.get("card_skin", 0) % 3
     W = 900
-    row_h = 122
-    gap = 18
-    H = 210 + len(rows) * (row_h + gap) + 56
+    pad_x = 64
+    pad_top = 56
+    pad_bot = 52
+    row_h = 98
 
-    im = Image.new("RGB", (W, H), theme["box_bg"])
+    H = pad_top + 74 + len(rows) * row_h + pad_bot
+
+    if skin == 0:  # Clean white editorial list
+        bg_col, title_col, acc_col, text_col, div_col = "#FFFFFF", "#111827", theme["accent"], "#374151", "#E5E7EB"
+    elif skin == 1:  # Warm paper magazine note
+        bg_col, title_col, acc_col, text_col, div_col = "#FAF7F2", "#1C1917", theme["accent"], "#44403C", "#E6DEC8"
+    else:  # Sleek dark card
+        bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
+        if bg_hex == "#F7F3EC":
+            bg_hex, fg_hex, acc_hex, line_hex = "#1E293B", "#F8FAFC", "#FDE047", "#334155"
+        bg_col, title_col, acc_col, text_col, div_col = bg_hex, fg_hex, acc_hex, "#E2E8F0", line_hex
+
+    im = Image.new("RGB", (W, H), bg_col)
     draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle([24, 24, W - 24, H - 24], radius=22, fill="#FFFFFF", outline=theme["box_border"], width=2)
+    if skin == 0:
+        draw.rectangle([0, 0, W - 1, H - 1], outline="#E5E7EB", width=2)
+        draw.rectangle([0, 0, 10, H], fill=acc_col)
+    elif skin == 1:
+        draw.line([(pad_x, 28), (W - pad_x, 28)], fill=acc_col, width=3)
+        draw.line([(pad_x, H - 28), (W - pad_x, H - 28)], fill=div_col, width=2)
+    else:
+        draw.rectangle([20, 20, W - 20, H - 20], outline=div_col, width=1)
 
-    ft = fit_font(draw, title, FONT_GOTHIC_BOLD, 34, 780, 24)
-    draw.text((60, 74), title, font=ft, fill=theme["text"])
-    draw.line([(60, 138), (W - 60, 138)], fill=theme["accent"], width=3)
+    ft = fit_font(draw, title, FONT_GOTHIC_BOLD, 32, W - pad_x * 2, 23)
+    draw.text((pad_x, pad_top), title, font=ft, fill=title_col)
+    draw.line([(pad_x, pad_top + 52), (W - pad_x, pad_top + 52)], fill=div_col, width=2)
 
-    y = 172
-    f_num = ImageFont.truetype(FONT_GOTHIC_BOLD, 21)
+    y = pad_top + 74
     for idx, row in enumerate(rows, 1):
-        left = strip_tags(row.get("left", f"포인트 {idx}"))
+        left = strip_tags(row.get("left", f"{idx}"))
         right = strip_tags(row.get("right", ""))
-        draw.rounded_rectangle([60, y, W - 60, y + row_h], radius=14, fill=theme["box_bg"], outline=theme["box_border"], width=1)
-        draw.rounded_rectangle([82, y + 20, 128, y + 52], radius=8, fill=theme["accent"])
-        draw.text((105, y + 36), f"0{idx}", font=f_num, fill="#FFFFFF", anchor="mm")
-        fl = fit_font(draw, left, FONT_GOTHIC_BOLD, 24, 670, 18)
-        fr = fit_font(draw, right, FONT_GOTHIC_REG, 23, 730, 18)
-        draw.text((144, y + 23), left, font=fl, fill=theme["accent"])
-        draw.text((82, y + 70), right, font=fr, fill=theme["text"])
-        y += row_h + gap
+        fl = fit_font(draw, f"{idx}. {left}", FONT_GOTHIC_BOLD, 24, W - pad_x * 2, 18)
+        fr = fit_font(draw, right, FONT_GOTHIC_REG, 22, W - pad_x * 2, 17)
+        draw.text((pad_x, y + 6), f"{idx}. {left}", font=fl, fill=acc_col)
+        draw.text((pad_x, y + 44), right, font=fr, fill=text_col)
+        if idx < len(rows):
+            draw.line([(pad_x, y + row_h - 8), (W - pad_x, y + row_h - 8)], fill=div_col, width=1)
+        y += row_h
 
-    f_foot = ImageFont.truetype(FONT_GOTHIC_REG, 18)
-    draw.text((W // 2, H - 46), "밍팁 노트", font=f_foot, fill=theme["muted"], anchor="mm")
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     im.save(out_path, optimize=True)
     return out_path
 
 
 def build_takeaway_card_image(quote_text, combo, out_path):
+    """Tight, auto-height editorial quote image (ZERO dead bottom space, 3 rotating skins)."""
     quote_text = strip_tags(quote_text)
-    bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
-    W, H = 900, 480
-    im = Image.new("RGB", (W, H), bg_hex)
-    draw = ImageDraw.Draw(im)
-    draw.rounded_rectangle([30, 30, W - 30, H - 30], radius=18, outline=line_hex, width=2)
-    f_mark = ImageFont.truetype(FONT_SERIF_BOLD, 66)
-    draw.text((W // 2, 102), "“", font=f_mark, fill=acc_hex, anchor="mm")
-    f_body = ImageFont.truetype(FONT_GOTHIC_BOLD, 34)
-    wrapped = wrap_korean(draw, quote_text, f_body, 740)
+    theme = combo["theme"]
+    skin = combo.get("card_skin", 0) % 3
+    W = 900
+
+    tmp = Image.new("RGB", (W, 400), "#FFFFFF")
+    tdraw = ImageDraw.Draw(tmp)
+    font_path = FONT_SERIF_BOLD if skin in (0, 1) else FONT_GOTHIC_BOLD
+    f_body = ImageFont.truetype(font_path, 34)
+    wrapped = wrap_korean(tdraw, quote_text, f_body, 720)
     if len(wrapped) > 3:
-        f_body = ImageFont.truetype(FONT_GOTHIC_BOLD, 28)
-        wrapped = wrap_korean(draw, quote_text, f_body, 740)[:4]
-    total_h = len(wrapped) * 50
-    start_y = (H // 2) - (total_h // 2) + 20
-    for idx, line in enumerate(wrapped):
-        draw.text((W // 2, start_y + idx * 50), line, font=f_body, fill=fg_hex, anchor="mm")
-    f_foot = ImageFont.truetype(FONT_GOTHIC_REG, 18)
-    draw.text((W // 2, H - 56), "밍팁 노트", font=f_foot, fill=acc_hex, anchor="mm")
+        f_body = ImageFont.truetype(font_path, 28)
+        wrapped = wrap_korean(tdraw, quote_text, f_body, 720)[:4]
+
+    line_h = 50
+    pad_y = 62
+    H = pad_y * 2 + len(wrapped) * line_h
+
+    if skin == 0:  # Minimal white book-quote with left accent line
+        im = Image.new("RGB", (W, H), "#FFFFFF")
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([0, 0, W - 1, H - 1], outline="#E5E7EB", width=2)
+        draw.rectangle([52, pad_y - 6, 58, H - pad_y + 6], fill=theme["accent"])
+        for idx, line in enumerate(wrapped):
+            draw.text((86, pad_y + idx * line_h + 6), line, font=f_body, fill="#1F2937")
+    elif skin == 1:  # Warm paper subtle top/bottom rules
+        im = Image.new("RGB", (W, H), "#FAF7F2")
+        draw = ImageDraw.Draw(im)
+        draw.line([(80, 32), (W - 80, 32)], fill=theme["accent"], width=2)
+        draw.line([(80, H - 32), (W - 80, H - 32)], fill="#DDD4C5", width=2)
+        for idx, line in enumerate(wrapped):
+            draw.text((W // 2, pad_y + idx * line_h + 22), line, font=f_body, fill="#1C1917", anchor="mm")
+    else:  # Sleek dark editorial
+        bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
+        if bg_hex == "#F7F3EC":
+            bg_hex, fg_hex, acc_hex, line_hex = "#1E293B", "#F8FAFC", "#FDE047", "#334155"
+        im = Image.new("RGB", (W, H), bg_hex)
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([22, 22, W - 22, H - 22], outline=line_hex, width=1)
+        for idx, line in enumerate(wrapped):
+            draw.text((W // 2, pad_y + idx * line_h + 22), line, font=f_body, fill=fg_hex, anchor="mm")
+
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     im.save(out_path, optimize=True)
     return out_path
@@ -734,12 +752,11 @@ def build_post_html(date_str, slug, topic_item, post_data, combo, thumb_path, bo
     raw_blocks = post_data.get("blocks", [])
     total_b = max(1, len(raw_blocks))
     img_positions = {}
-    if len(body_imgs) >= 1:
-        img_positions[min(1, total_b - 1)] = body_imgs[0]  # Top 10-second Q&A summary card right after opening
-    if len(body_imgs) >= 2:
-        img_positions[max(2, total_b // 2)] = body_imgs[1]  # Mid structured infographic card
-    if len(body_imgs) >= 3:
-        img_positions[max(3, total_b - 2)] = body_imgs[2]  # Closing takeaway card
+    if len(body_imgs) == 1:
+        img_positions[max(1, total_b // 2)] = body_imgs[0]
+    elif len(body_imgs) >= 2:
+        img_positions[max(1, total_b // 3)] = body_imgs[0]
+        img_positions[max(2, total_b - 2)] = body_imgs[1]
 
     rendered = []
     for idx, blk in enumerate(raw_blocks):
@@ -976,24 +993,21 @@ def run(count=2, push_git=True, dry_run=False):
         post_dir_abs = os.path.join(REPO_ROOT, "generated", date_str, topic_item["id"])
         os.makedirs(post_dir_abs, exist_ok=True)
 
-        # 4 100%-unique per-post images (ZERO reused scene files!)
+        # Unique per-post images (NO repetitive top TL;DR box, tight auto-height, 3 rotating skins)
         p1 = os.path.join(post_dir_abs, "01_thumb.jpg")
         build_thumbnail_image(combo, post_data.get("thumb_lines", []), f"{date_str}-{topic_item['id']}", p1)
 
         body_imgs = []
-        p2 = os.path.join(post_dir_abs, "02_tldr.png")
-        build_tldr_card_image(post_data.get("tldr_card", {}), combo["theme"], p2)
-        body_imgs.append(("tldr", "핵심요약", p2, raw_url(f"{post_dir_rel}/02_tldr.png")))
+        if arch in ("versus_compare", "self_checklist", "daily_routine"):
+            p2 = os.path.join(post_dir_abs, "02_visual.png")
+            built_v = build_visual_infographic_image(post_data.get("visual_card", {}), combo, p2)
+            if built_v:
+                body_imgs.append(("visual", "정리표", p2, raw_url(f"{post_dir_rel}/02_visual.png")))
 
-        p3 = os.path.join(post_dir_abs, "03_visual.png")
-        built_v = build_visual_infographic_image(post_data.get("visual_card", {}), combo["theme"], p3)
-        if built_v:
-            body_imgs.append(("visual", "정리표", p3, raw_url(f"{post_dir_rel}/03_visual.png")))
-
-        p4 = os.path.join(post_dir_abs, "04_takeaway.png")
+        p3 = os.path.join(post_dir_abs, "03_takeaway.png")
         quote = post_data.get("highlight_quote") or (post_data.get("titles", [""])[0])
-        build_takeaway_card_image(quote, combo, p4)
-        body_imgs.append(("takeaway", "한줄카드", p4, raw_url(f"{post_dir_rel}/04_takeaway.png")))
+        build_takeaway_card_image(quote, combo, p3)
+        body_imgs.append(("takeaway", "한줄카드", p3, raw_url(f"{post_dir_rel}/03_takeaway.png")))
 
         slug = f"{date_str}_{slugify(topic_item['topic'])}"
         html_path = os.path.join(post_dir_abs, f"{slug}.html")
