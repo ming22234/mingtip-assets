@@ -1,26 +1,206 @@
 [
-  {"id": "conv-01", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "은근히 무시하는 사람 입 다물게 만드는 한마디 3가지", "angle": "", "used": true, "used_date": "2026-12-04"},
-  {"id": "rel-01", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "40대 여성이 인간관계를 정리하기 전에 꼭 확인해야 할 기준 3가지", "angle": "", "used": true, "used_date": "2026-12-04"},
-  {"id": "hab-01", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "나이 들수록 입은 닫고 '이것'을 지켜야 품격이 남습니다", "angle": "", "used": true, "used_date": "2026-12-05"},
-  {"id": "conv-02", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "착하게 살았을 뿐인데 만만해 보이는 사람들의 말버릇 4가지", "angle": "", "used": true, "used_date": "2026-12-05"},
-  {"id": "rel-02", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "모임에 다녀오면 유독 기가 빨리는 이유, 40대부터는 이렇게 거리두세요", "angle": "", "used": true, "used_date": "2026-12-05"},
-  {"id": "conv-03", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "거절을 못 해서 늘 손해 보는 40대가 꼭 외워둬야 할 거절 멘트", "angle": "", "used": true, "used_date": "2026-12-05"},
-  {"id": "fig-01", "pillar": "명강연·책 인사이트", "category": "관계·대화", "topic": "김창옥이 말한 '나이 들수록 아는 척은 줄이고 모르는 척을 늘려야 하는 이유'", "angle": "", "used": true, "used_date": "2026-12-05"},
-  {"id": "mind-01", "pillar": "자존감·마음관리", "category": "관계·대화", "topic": "40대 이후 절대 남에게 말하면 안 되는 나의 사생활 4가지", "angle": "", "used": true, "used_date": "2026-12-05"},
-  {"id": "fig-02", "pillar": "명강연·책 인사이트", "category": "관계·대화", "topic": "오은영 박사가 강조한 '나를 함부로 대하는 사람과 선 긋는 법'", "angle": "", "used": true, "used_date": "2026-12-06"},
-  {"id": "rel-03", "pillar": "인간관계·대화", "category": "관계·대화", "topic": "나이 들수록 친구가 줄어드는 게 오히려 잘 살고 있다는 증거인 이유", "angle": "", "used": true, "used_date": "2026-12-06"},
-  {"id": "money-01", "pillar": "4050 돈·소비 습관", "category": "돈·지원금", "archetype": "versus_compare", "topic": "마흔 넘어 돈이 모이기 시작하는 집 vs 늘 빠듯한 집, 딱 이 소비 습관 차이입니다", "angle": "", "used": true, "used_date": "2026-12-06"},
-  {"id": "health-01", "pillar": "4050 건강·수면·활력", "category": "건강·접종", "archetype": "daily_routine", "topic": "40대 중반부터 아침에 눈 뜨자마자 이것만 바꿔도 하루 피로가 절반으로 줄어듭니다", "angle": "", "used": true, "used_date": "2026-12-06"},
-  {"id": "home-01", "pillar": "살림·집 정리·공간", "category": "살림·생활", "archetype": "self_checklist", "topic": "집이 늘 어수선하고 기운 빠진다면, 지금 당장 비워야 할 물건 체크리스트 7가지", "angle": "", "used": true, "used_date": "2026-12-07"},
-  {"id": "style-01", "pillar": "품격·패션·인상관리", "category": "살림·생활", "archetype": "versus_compare", "topic": "비싼 명품 안 걸쳐도 4050이 유독 세련되고 귀티 나 보이는 의외의 디테일", "angle": "", "used": true, "used_date": "2026-12-07"},
-  {"id": "fam-02", "pillar": "부부·자녀·가족 소통", "category": "관계·대화", "archetype": "qa_counseling", "figure": "이호선", "topic": "다 큰 자녀와 자꾸 부딪힌다면? 이호선 교수가 말하는 부모의 현실 거리두기 Q&A", "angle": "", "used": true, "used_date": "2026-12-08"},
-  {"id": "life-01", "pillar": "자존감·혼자만의 시간", "category": "관계·대화", "archetype": "story_essay", "topic": "아이 키우고 문득 내 시간이 생겼을 때, 40대 여성이 가장 먼저 해보면 좋은 일", "angle": "", "used": true, "used_date": "2026-12-08"},
-  {"id": "money-02", "pillar": "4050 돈·소비 습관", "category": "돈·지원금", "archetype": "self_checklist", "topic": "50대 앞두고 노후가 불안하다면? 지금 꼭 점검해야 할 우리 집 돈 구멍 6가지", "angle": "", "used": true, "used_date": "2026-12-09"},
-  {"id": "health-02", "pillar": "4050 건강·수면·활력", "category": "건강·접종", "archetype": "story_essay", "topic": "새벽 3시에 자꾸 눈이 떠지는 4050, 수면제 대신 저녁 습관을 바꿨더니 생긴 변화", "angle": "", "used": true, "used_date": "2026-12-09"},
-  {"id": "home-02", "pillar": "살림·집 정리·공간", "category": "살림·생활", "archetype": "daily_routine", "topic": "주말 내내 청소하지 않아도 집이 늘 정돈돼 보이는 주부의 하루 15분 마감 루틴", "angle": "", "used": true, "used_date": "2026-12-09"},
-  {"id": "fig-04", "pillar": "명강연·책 인사이트", "category": "관계·대화", "archetype": "insight_column", "figure": "법륜스님", "topic": "법륜스님 즉문즉설에서 배우는 '남편·자식 때문에 속 끓이지 않는 마음 정리법'", "angle": "", "used": true, "used_date": "2026-12-10"},
-  {"id": "style-02", "pillar": "품격·패션·인상관리", "category": "살림·생활", "archetype": "self_checklist", "topic": "나이 들수록 '관리 잘했다' 소리 듣는 4050 여성들의 공통 습관 6가지", "angle": "", "used": true, "used_date": "2026-12-10"},
-
+  {
+    "id": "conv-01",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "은근히 무시하는 사람 입 다물게 만드는 한마디 3가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-04"
+  },
+  {
+    "id": "rel-01",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "40대 여성이 인간관계를 정리하기 전에 꼭 확인해야 할 기준 3가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-04"
+  },
+  {
+    "id": "hab-01",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "나이 들수록 입은 닫고 '이것'을 지켜야 품격이 남습니다",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-05"
+  },
+  {
+    "id": "conv-02",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "착하게 살았을 뿐인데 만만해 보이는 사람들의 말버릇 4가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-05"
+  },
+  {
+    "id": "rel-02",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "모임에 다녀오면 유독 기가 빨리는 이유, 40대부터는 이렇게 거리두세요",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-05"
+  },
+  {
+    "id": "conv-03",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "거절을 못 해서 늘 손해 보는 40대가 꼭 외워둬야 할 거절 멘트",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-05"
+  },
+  {
+    "id": "fig-01",
+    "pillar": "명강연·책 인사이트",
+    "category": "관계·대화",
+    "topic": "김창옥이 말한 '나이 들수록 아는 척은 줄이고 모르는 척을 늘려야 하는 이유'",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-05"
+  },
+  {
+    "id": "mind-01",
+    "pillar": "자존감·마음관리",
+    "category": "관계·대화",
+    "topic": "40대 이후 절대 남에게 말하면 안 되는 나의 사생활 4가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-05"
+  },
+  {
+    "id": "fig-02",
+    "pillar": "명강연·책 인사이트",
+    "category": "관계·대화",
+    "topic": "오은영 박사가 강조한 '나를 함부로 대하는 사람과 선 긋는 법'",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-06"
+  },
+  {
+    "id": "rel-03",
+    "pillar": "인간관계·대화",
+    "category": "관계·대화",
+    "topic": "나이 들수록 친구가 줄어드는 게 오히려 잘 살고 있다는 증거인 이유",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-06"
+  },
+  {
+    "id": "money-01",
+    "pillar": "4050 돈·소비 습관",
+    "category": "돈·지원금",
+    "archetype": "versus_compare",
+    "topic": "마흔 넘어 돈이 모이기 시작하는 집 vs 늘 빠듯한 집, 딱 이 소비 습관 차이입니다",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-06"
+  },
+  {
+    "id": "health-01",
+    "pillar": "4050 건강·수면·활력",
+    "category": "건강·접종",
+    "archetype": "daily_routine",
+    "topic": "40대 중반부터 아침에 눈 뜨자마자 이것만 바꿔도 하루 피로가 절반으로 줄어듭니다",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-06"
+  },
+  {
+    "id": "home-01",
+    "pillar": "살림·집 정리·공간",
+    "category": "살림·생활",
+    "archetype": "self_checklist",
+    "topic": "집이 늘 어수선하고 기운 빠진다면, 지금 당장 비워야 할 물건 체크리스트 7가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-07"
+  },
+  {
+    "id": "style-01",
+    "pillar": "품격·패션·인상관리",
+    "category": "살림·생활",
+    "archetype": "versus_compare",
+    "topic": "비싼 명품 안 걸쳐도 4050이 유독 세련되고 귀티 나 보이는 의외의 디테일",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-07"
+  },
+  {
+    "id": "fam-02",
+    "pillar": "부부·자녀·가족 소통",
+    "category": "관계·대화",
+    "archetype": "qa_counseling",
+    "figure": "이호선",
+    "topic": "다 큰 자녀와 자꾸 부딪힌다면? 이호선 교수가 말하는 부모의 현실 거리두기 Q&A",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-08"
+  },
+  {
+    "id": "life-01",
+    "pillar": "자존감·혼자만의 시간",
+    "category": "관계·대화",
+    "archetype": "story_essay",
+    "topic": "아이 키우고 문득 내 시간이 생겼을 때, 40대 여성이 가장 먼저 해보면 좋은 일",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-08"
+  },
+  {
+    "id": "money-02",
+    "pillar": "4050 돈·소비 습관",
+    "category": "돈·지원금",
+    "archetype": "self_checklist",
+    "topic": "50대 앞두고 노후가 불안하다면? 지금 꼭 점검해야 할 우리 집 돈 구멍 6가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-09"
+  },
+  {
+    "id": "health-02",
+    "pillar": "4050 건강·수면·활력",
+    "category": "건강·접종",
+    "archetype": "story_essay",
+    "topic": "새벽 3시에 자꾸 눈이 떠지는 4050, 수면제 대신 저녁 습관을 바꿨더니 생긴 변화",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-09"
+  },
+  {
+    "id": "home-02",
+    "pillar": "살림·집 정리·공간",
+    "category": "살림·생활",
+    "archetype": "daily_routine",
+    "topic": "주말 내내 청소하지 않아도 집이 늘 정돈돼 보이는 주부의 하루 15분 마감 루틴",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-09"
+  },
+  {
+    "id": "fig-04",
+    "pillar": "명강연·책 인사이트",
+    "category": "관계·대화",
+    "archetype": "insight_column",
+    "figure": "법륜스님",
+    "topic": "법륜스님 즉문즉설에서 배우는 '남편·자식 때문에 속 끓이지 않는 마음 정리법'",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-10"
+  },
+  {
+    "id": "style-02",
+    "pillar": "품격·패션·인상관리",
+    "category": "살림·생활",
+    "archetype": "self_checklist",
+    "topic": "나이 들수록 '관리 잘했다' 소리 듣는 4050 여성들의 공통 습관 6가지",
+    "angle": "",
+    "used": true,
+    "used_date": "2026-12-10"
+  },
   {
     "id": "kw-money-01",
     "keyword": "40대 부부 생활비",
@@ -28,7 +208,9 @@
     "category": "돈·지원금",
     "archetype": "versus_compare",
     "topic": "40대 부부 생활비, 월 500 벌어도 빠듯한 집 vs 저축 남기는 집의 결정적 차이",
-    "angle": "4인 가족 식비·고정비·학원비·관리비 현실 숫자를 바탕으로, 가계부 안 써도 월 50만 원 남기는 통장 쪼개기 비교"
+    "angle": "4인 가족 식비·고정비·학원비·관리비 현실 숫자를 바탕으로, 가계부 안 써도 월 50만 원 남기는 통장 쪼개기 비교",
+    "used": true,
+    "used_date": "2026-12-11"
   },
   {
     "id": "kw-health-01",
@@ -37,7 +219,9 @@
     "category": "건강·접종",
     "archetype": "self_checklist",
     "topic": "40대 갱년기 증상 자가진단, 이유 없는 짜증·열감·피로가 시작됐다면?",
-    "angle": "갱년기 초기 전조 증상 6가지 체크리스트, 산부인과 가야 할 타이밍, 커피·야식 줄이고 증상 덜어낸 현실 습관"
+    "angle": "갱년기 초기 전조 증상 6가지 체크리스트, 산부인과 가야 할 타이밍, 커피·야식 줄이고 증상 덜어낸 현실 습관",
+    "used": true,
+    "used_date": "2026-12-11"
   },
   {
     "id": "kw-home-01",
