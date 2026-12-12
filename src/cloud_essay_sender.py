@@ -32,6 +32,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 TOPICS_PATH = os.path.join(REPO_ROOT, "data", "essay_topics.json")
 STATE_PATH = os.path.join(REPO_ROOT, "data", "asset_rotation.json")
 USED_PHOTOS_PATH = os.path.join(REPO_ROOT, "data", "used_photo_urls.json")
+CUSTOM_THUMBS_DIR = os.path.join(REPO_ROOT, "library", "custom_thumbs")
 REPO_SLUG = "ming22234/mingtip-assets"
 BRANCH = "main"
 
@@ -492,14 +493,20 @@ def fetch_unique_topic_photo(query, used_urls):
     return None
 
 
-def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path):
+def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path, topic_id=""):
     style = combo["thumb_style"]
     lines = [strip_tags(l) for l in (thumb_lines + ["", "", ""])[:3]]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
 
     real_photo = None
-    if style != "clean_poster_bold":
+    custom_path = os.path.join(CUSTOM_THUMBS_DIR, f"{topic_id}.jpg") if topic_id else ""
+    if custom_path and os.path.isfile(custom_path):
+        print(f"  -> Using 1-of-1 custom illustration: {topic_id}.jpg", flush=True)
+        real_photo = Image.open(custom_path).convert("RGB").resize((900, 900), Image.LANCZOS)
+        if style == "clean_poster_bold":
+            style = "bold_yellow_hook"  # Always showcase bespoke illustration!
+    elif style != "clean_poster_bold":
         real_photo = fetch_unique_topic_photo(photo_query, used_urls)
         if real_photo is None:
             style = "clean_poster_bold"  # Never recycle old illustrations!
@@ -1112,9 +1119,9 @@ def run(count=2, push_git=True, dry_run=False):
         post_dir_abs = os.path.join(REPO_ROOT, "generated", date_str, topic_item["id"])
         os.makedirs(post_dir_abs, exist_ok=True)
 
-        # Unique per-post thumbnail using freshly fetched topic real photo (ZERO recycling!)
+        # Unique per-post thumbnail (1-of-1 custom illustration if present, else freshly fetched unique stock photo)
         p1 = os.path.join(post_dir_abs, "01_thumb.jpg")
-        build_thumbnail_image(combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""), used_photos, p1)
+        build_thumbnail_image(combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""), used_photos, p1, topic_id=topic_item["id"])
 
         body_imgs = []
         if arch in ("versus_compare", "self_checklist", "daily_routine"):
