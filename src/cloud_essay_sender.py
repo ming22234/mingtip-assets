@@ -14,6 +14,7 @@ import base64
 import datetime
 import glob
 import html as html_lib
+import io
 import json
 import mimetypes
 import os
@@ -21,15 +22,16 @@ import random
 import re
 import subprocess
 import time
+import urllib.parse
 import urllib.request
 import uuid
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 TOPICS_PATH = os.path.join(REPO_ROOT, "data", "essay_topics.json")
 STATE_PATH = os.path.join(REPO_ROOT, "data", "asset_rotation.json")
-LIB_THUMBS_DIR = os.path.join(REPO_ROOT, "library", "thumbs")
+USED_PHOTOS_PATH = os.path.join(REPO_ROOT, "data", "used_photo_urls.json")
 REPO_SLUG = "ming22234/mingtip-assets"
 BRANCH = "main"
 
@@ -257,19 +259,17 @@ def save_rotation(state):
 
 
 def pick_varied_combo(rot, topic_item):
-    thumbs = sorted(glob.glob(os.path.join(LIB_THUMBS_DIR, "*.jpg")))
     archetype = topic_item.get("archetype", "story_essay")
     voice = VOICES[rot["voice_idx"] % len(VOICES)]
     t_style = THUMB_STYLES[rot["thumb_style_idx"] % len(THUMB_STYLES)]
     theme = BODY_THEMES[rot["theme_idx"] % len(BODY_THEMES)]
     poster_palette = POSTER_PALETTES[rot["poster_idx"] % len(POSTER_PALETTES)]
-    t_path = thumbs[rot["thumb_idx"] % len(thumbs)]
+    card_skin = rot["poster_idx"] % 3
 
     rot["voice_idx"] = (rot["voice_idx"] + 1) % len(VOICES)
     rot["thumb_style_idx"] = (rot["thumb_style_idx"] + 1) % len(THUMB_STYLES)
     rot["theme_idx"] = (rot["theme_idx"] + 1) % len(BODY_THEMES)
     rot["poster_idx"] = (rot["poster_idx"] + 1) % len(POSTER_PALETTES)
-    rot["thumb_idx"] = (rot["thumb_idx"] + 1) % len(thumbs)
 
     return {
         "archetype": archetype,
@@ -277,8 +277,7 @@ def pick_varied_combo(rot, topic_item):
         "thumb_style": t_style,
         "theme": theme,
         "poster_palette": poster_palette,
-        "thumb_bg": t_path,
-        "card_skin": rot["poster_idx"] % 3,
+        "card_skin": card_skin,
     }
 
 
@@ -356,11 +355,13 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
 3. `tldr_card`: 상단 핵심 요약 Q&A 그래픽 카드용 (`q`: 28자 이내, `a`: 55자 이내).
 4. `visual_card`: 본문 중간 고유 인포그래픽 카드용 (`title`: 18자 이내, `rows`: 3개 항목 — `left` 10자 이내, `right` 26자 이내).
 5. `highlight_quote`: 마지막 저장용 현실 한 줄 (32자 이내).
+6. `photo_query`: 이 글 주제에 딱 어울리는 영문 실사 사진 검색어 2~4단어 (예: `organized refrigerator kitchen`, `healthy salad bowl table`, `minimalist closet folded clothes`, `notebook calculator desk`, `morning tea cozy bedroom`).
 
 반드시 아래 JSON 스키마로만 응답하세요 (`blocks`에는 오늘 아키타입에 허용된 타입만 사용):
 {{
   "titles": ["고클릭 제목 1", "고클릭 제목 2", "고클릭 제목 3"],
   "thumb_lines": ["따옴표/숫자 훅 (12자 이내)", "핵심 상황 (15자 이내)", "결론 (14자 이내)"],
+  "photo_query": "영문 실사 사진 검색어 2~4단어",
   "tldr_card": {{"q": "핵심 질문", "a": "핵심 요약 답변"}},
   "visual_card": {{
     "title": "한눈에 보는 핵심 정리",
@@ -412,29 +413,94 @@ def wrap_korean(draw, text, font, max_width):
     return lines
 
 
-def load_unique_bg(bg_path, seed_str):
-    """Apply subtle unique crop & brightness/color shift so every thumbnail has a unique hash."""
-    rng = random.Random(seed_str)
-    im = Image.open(bg_path).convert("RGB")
+def load_used_photos():
+    if os.path.isfile(USED_PHOTOS_PATH):
+        with open(USED_PHOTOS_PATH, "r", encoding="utf-8") as f:
+            return set(json.load(f))
+    return set()
+
+
+def save_used_photos(used_set):
+    with open(USED_PHOTOS_PATH, "w", encoding="utf-8") as f:
+        json.dump(sorted(used_set), f, ensure_ascii=False, indent=2)
+
+
+def center_crop_square(im, size=900):
+    im = im.convert("RGB")
     w, h = im.size
-    dx = rng.randint(0, max(1, int(w * 0.08)))
-    dy = rng.randint(0, max(1, int(h * 0.08)))
-    crop_w = int(w * 0.92)
-    crop_h = int(h * 0.92)
-    im = im.crop((dx, dy, dx + crop_w, dy + crop_h)).resize((900, 900), Image.LANCZOS)
-    im = ImageEnhance.Brightness(im).enhance(rng.uniform(0.95, 1.05))
-    im = ImageEnhance.Color(im).enhance(rng.uniform(0.92, 1.08))
-    return im
+    side = min(w, h)
+    left = (w - side) // 2
+    top = (h - side) // 2
+    return im.crop((left, top, left + side, top + side)).resize((size, size), Image.LANCZOS)
 
 
-def build_thumbnail_image(combo, thumb_lines, seed_str, out_path):
+def fetch_unique_topic_photo(query, used_urls):
+    """Fetch a brand-new, never-used-before real photograph matching the post topic (Openverse -> Wikimedia)."""
+    headers = {"User-Agent": "MingtipBlogBot/1.0 (https://github.com/ming22234/mingtip-assets)"}
+    q = (query or "cozy morning coffee table sunlight").strip()
+    candidates = []
+
+    # 1) Openverse (CC-licensed Flickr / Stock JPGs)
+    try:
+        ov_url = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(q)}&page_size=15&extension=jpg"
+        req = urllib.request.Request(ov_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=12) as r:
+            for item in json.loads(r.read().decode("utf-8")).get("results", []):
+                u = item.get("url")
+                if u and u not in used_urls:
+                    candidates.append(u)
+    except Exception as e:
+        print(f"[WARN] Openverse search failed ({q}): {e}", flush=True)
+
+    # 2) Wikimedia Commons backup
+    try:
+        wm_url = (
+            "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6"
+            f"&gsrsearch={urllib.parse.quote('filetype:bitmap ' + q)}&gsrlimit=15"
+            "&prop=imageinfo&iiprop=url|size&iiurlwidth=1200&format=json"
+        )
+        req = urllib.request.Request(wm_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=12) as r:
+            pages = (json.loads(r.read().decode("utf-8")).get("query") or {}).get("pages") or {}
+            for p in pages.values():
+                info = (p.get("imageinfo") or [{}])[0]
+                u = info.get("thumburl") or info.get("url")
+                if u and u not in used_urls and not u.lower().endswith((".svg", ".tif", ".tiff")):
+                    candidates.append(u)
+    except Exception as e:
+        print(f"[WARN] Wikimedia search failed ({q}): {e}", flush=True)
+
+    for u in candidates:
+        try:
+            req = urllib.request.Request(u, headers=headers)
+            with urllib.request.urlopen(req, timeout=15) as r:
+                raw = r.read()
+            im = Image.open(io.BytesIO(raw))
+            im.load()
+            if min(im.size) < 480:
+                continue
+            used_urls.add(u)
+            print(f"  -> Fetched unique real photo: {u[:80]}", flush=True)
+            return center_crop_square(im, 900)
+        except Exception:
+            continue
+    return None
+
+
+def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path):
     style = combo["thumb_style"]
     lines = [strip_tags(l) for l in (thumb_lines + ["", "", ""])[:3]]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
 
+    real_photo = None
+    if style != "clean_poster_bold":
+        real_photo = fetch_unique_topic_photo(photo_query, used_urls)
+        if real_photo is None:
+            style = "clean_poster_bold"  # Never recycle old illustrations!
+
     if style == "high_contrast_dark":
-        im = load_unique_bg(combo["thumb_bg"], seed_str)
+        im = real_photo
         overlay = Image.new("RGBA", (900, 900), (15, 18, 24, 155))
         im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
         draw = ImageDraw.Draw(im)
@@ -447,12 +513,12 @@ def build_thumbnail_image(combo, thumb_lines, seed_str, out_path):
         draw.text((450, 540), lines[2], font=f3, fill="#FFFFFF", anchor="mm")
 
     elif style == "bold_yellow_hook":
-        im = load_unique_bg(combo["thumb_bg"], seed_str)
+        im = real_photo
         overlay = Image.new("RGBA", (900, 900), (0, 0, 0, 0))
         odraw = ImageDraw.Draw(overlay)
-        for y in range(420, 900):
-            alpha = int(225 * ((y - 420) / 480.0))
-            odraw.line([(0, y), (900, y)], fill=(18, 16, 15, alpha))
+        for y in range(400, 900):
+            alpha = int(230 * ((y - 400) / 500.0))
+            odraw.line([(0, y), (900, y)], fill=(15, 15, 15, alpha))
         im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
         draw = ImageDraw.Draw(im)
         f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 50, 800, 32)
@@ -475,7 +541,7 @@ def build_thumbnail_image(combo, thumb_lines, seed_str, out_path):
         draw.text((450, 556), lines[2], font=f3, fill=fg_hex, anchor="mm")
 
     elif style == "bottom_magazine_card":
-        im = load_unique_bg(combo["thumb_bg"], seed_str)
+        im = real_photo
         overlay = Image.new("RGBA", (900, 900), (0, 0, 0, 0))
         odraw = ImageDraw.Draw(overlay)
         odraw.rounded_rectangle([40, 545, 860, 860], radius=20, fill=(255, 255, 255, 242), outline=(220, 215, 208, 255), width=2)
@@ -490,8 +556,7 @@ def build_thumbnail_image(combo, thumb_lines, seed_str, out_path):
 
     else:  # split_editorial
         im = Image.new("RGB", (900, 900), bg_hex)
-        right = load_unique_bg(combo["thumb_bg"], seed_str)
-        im.paste(right.crop((210, 0, 690, 900)), (420, 0))
+        im.paste(real_photo.crop((210, 0, 690, 900)), (420, 0))
         draw = ImageDraw.Draw(im)
         f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 40, 344, 24)
         f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 40, 344, 24)
@@ -989,6 +1054,7 @@ def run(count=2, push_git=True, dry_run=False):
     date_str = kst_today_str()
     topics, selected, recent_titles = pick_topics(api_key, count)
     rot = load_rotation()
+    used_photos = load_used_photos()
 
     pending_sends = []
     for idx, topic_item in enumerate(selected, 1):
@@ -1001,9 +1067,9 @@ def run(count=2, push_git=True, dry_run=False):
         post_dir_abs = os.path.join(REPO_ROOT, "generated", date_str, topic_item["id"])
         os.makedirs(post_dir_abs, exist_ok=True)
 
-        # Unique per-post images (NO repetitive top TL;DR box, tight auto-height, 3 rotating skins)
+        # Unique per-post thumbnail using freshly fetched topic real photo (ZERO recycling!)
         p1 = os.path.join(post_dir_abs, "01_thumb.jpg")
-        build_thumbnail_image(combo, post_data.get("thumb_lines", []), f"{date_str}-{topic_item['id']}", p1)
+        build_thumbnail_image(combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""), used_photos, p1)
 
         body_imgs = []
         if arch in ("versus_compare", "self_checklist", "daily_routine"):
@@ -1028,6 +1094,7 @@ def run(count=2, push_git=True, dry_run=False):
 
     save_topics(topics)
     save_rotation(rot)
+    save_used_photos(used_photos)
 
     if push_git:
         git_commit_and_push(date_str)
