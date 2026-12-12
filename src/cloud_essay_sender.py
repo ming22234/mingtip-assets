@@ -64,7 +64,16 @@ VOICES = [
     },
 ]
 
-THUMB_STYLES = ["high_contrast_dark", "bold_yellow_hook", "clean_poster_bold", "bottom_magazine_card", "split_editorial"]
+THUMB_STYLES = [
+    "high_contrast_dark",
+    "bold_yellow_hook",
+    "bottom_magazine_card",
+    "split_editorial",
+    "top_band_serif",
+    "right_panel_split",
+    "polaroid_frame",
+    "clean_poster_bold",
+]
 BODY_THEMES = [
     {"name": "warm_terracotta", "accent": "#9a3412", "text": "#1c1917", "muted": "#57534e", "box_bg": "#faf6f0", "box_border": "#e7ddd0", "body_size": 16, "line_height": 1.9, "h3_size": 20, "h3_style": "left_bar"},
     {"name": "sage_clean", "accent": "#365314", "text": "#1f2937", "muted": "#4b5563", "box_bg": "#f4f7f0", "box_border": "#d9e3cc", "body_size": 15.5, "line_height": 1.9, "h3_size": 19, "h3_style": "top_rule"},
@@ -549,6 +558,46 @@ def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path):
         draw.text((82, 594), lines[0], font=f1, fill=combo["theme"]["accent"])
         draw.text((82, 668), lines[1], font=f2, fill="#111827")
         draw.text((82, 744), lines[2], font=f3, fill="#111827")
+
+    elif style == "top_band_serif":
+        im = real_photo
+        overlay = Image.new("RGBA", (900, 900), (0, 0, 0, 0))
+        odraw = ImageDraw.Draw(overlay)
+        odraw.rectangle([0, 0, 900, 315], fill=(252, 249, 244, 232))
+        odraw.line([(0, 315), (900, 315)], fill=(224, 216, 204, 255), width=2)
+        im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
+        draw = ImageDraw.Draw(im)
+        f1 = fit_font(draw, lines[0], FONT_SERIF_BOLD, 44, 780, 28)
+        f2 = fit_font(draw, lines[1], FONT_SERIF_BOLD, 48, 780, 30)
+        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 44, 780, 28)
+        draw.text((450, 80), lines[0], font=f1, fill=combo["theme"]["accent"], anchor="mm")
+        draw.text((450, 156), lines[1], font=f2, fill="#111827", anchor="mm")
+        draw.text((450, 232), lines[2], font=f3, fill="#374151", anchor="mm")
+
+    elif style == "right_panel_split":
+        im = Image.new("RGB", (900, 900), bg_hex)
+        im.paste(real_photo.crop((210, 0, 690, 900)), (0, 0))
+        draw = ImageDraw.Draw(im)
+        f1 = fit_font(draw, lines[0], FONT_SERIF_BOLD, 38, 344, 24)
+        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 40, 344, 24)
+        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 40, 344, 24)
+        draw.line([(516, 235), (606, 235)], fill=acc_hex, width=5)
+        draw.text((516, 285), lines[0], font=f1, fill=acc_hex)
+        draw.text((516, 375), lines[1], font=f2, fill=fg_hex)
+        draw.text((516, 460), lines[2], font=f3, fill=fg_hex)
+
+    elif style == "polaroid_frame":
+        im = Image.new("RGB", (900, 900), "#FFFFFF")
+        top_photo = real_photo.crop((0, 160, 900, 710)).resize((820, 500), Image.LANCZOS)
+        im.paste(top_photo, (40, 40))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle([40, 40, 860, 540], outline="#E5E7EB", width=2)
+        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 42, 780, 26)
+        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 46, 780, 28)
+        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 44, 780, 28)
+        draw.text((450, 610), lines[0], font=f1, fill=combo["theme"]["accent"], anchor="mm")
+        draw.text((450, 690), lines[1], font=f2, fill="#111827", anchor="mm")
+        draw.text((450, 770), lines[2], font=f3, fill="#374151", anchor="mm")
 
     else:  # split_editorial
         im = Image.new("RGB", (900, 900), bg_hex)
