@@ -435,40 +435,36 @@ def center_crop_square(im, size=900):
 
 
 def fetch_unique_topic_photo(query, used_urls):
-    """Fetch a brand-new, never-used-before real photograph matching the post topic (Openverse -> Wikimedia)."""
+    """Fetch a brand-new, curated high-aesthetic stock photo matching the post topic (StockSnap/Rawpixel/WordPress via Openverse)."""
     headers = {"User-Agent": "MingtipBlogBot/1.0 (https://github.com/ming22234/mingtip-assets)"}
-    q = (query or "cozy morning coffee table sunlight").strip()
+    q = (query or "coffee notebook").strip()
+    words = q.split()
+    queries = [q]
+    if len(words) > 2:
+        queries.append(" ".join(words[:2]))
+    if len(words) > 1:
+        queries.append(words[0])
+    queries.append("morning coffee sunlight")
+
     candidates = []
-
-    # 1) Openverse (CC-licensed Flickr / Stock JPGs)
-    try:
-        ov_url = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(q)}&page_size=15&extension=jpg"
-        req = urllib.request.Request(ov_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=12) as r:
-            for item in json.loads(r.read().decode("utf-8")).get("results", []):
-                u = item.get("url")
-                if u and u not in used_urls:
-                    candidates.append(u)
-    except Exception as e:
-        print(f"[WARN] Openverse search failed ({q}): {e}", flush=True)
-
-    # 2) Wikimedia Commons backup
-    try:
-        wm_url = (
-            "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6"
-            f"&gsrsearch={urllib.parse.quote('filetype:bitmap ' + q)}&gsrlimit=15"
-            "&prop=imageinfo&iiprop=url|size&iiurlwidth=1200&format=json"
-        )
-        req = urllib.request.Request(wm_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=12) as r:
-            pages = (json.loads(r.read().decode("utf-8")).get("query") or {}).get("pages") or {}
-            for p in pages.values():
-                info = (p.get("imageinfo") or [{}])[0]
-                u = info.get("thumburl") or info.get("url")
-                if u and u not in used_urls and not u.lower().endswith((".svg", ".tif", ".tiff")):
-                    candidates.append(u)
-    except Exception as e:
-        print(f"[WARN] Wikimedia search failed ({q}): {e}", flush=True)
+    seen_c = set()
+    for cur_q in queries:
+        try:
+            ov_url = (
+                f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(cur_q)}"
+                "&source=stocksnap,rawpixel,wordpress&page_size=15&extension=jpg"
+            )
+            req = urllib.request.Request(ov_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=12) as r:
+                for item in json.loads(r.read().decode("utf-8")).get("results", []):
+                    u = item.get("url")
+                    if u and u not in used_urls and u not in seen_c:
+                        candidates.append(u)
+                        seen_c.add(u)
+            if len(candidates) >= 5:
+                break
+        except Exception as e:
+            print(f"[WARN] Openverse stock search failed ({cur_q}): {e}", flush=True)
 
     for u in candidates:
         try:
@@ -480,7 +476,7 @@ def fetch_unique_topic_photo(query, used_urls):
             if min(im.size) < 480:
                 continue
             used_urls.add(u)
-            print(f"  -> Fetched unique real photo: {u[:80]}", flush=True)
+            print(f"  -> Fetched unique stock photo: {u[:80]}", flush=True)
             return center_crop_square(im, 900)
         except Exception:
             continue
