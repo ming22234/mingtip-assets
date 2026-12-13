@@ -33,6 +33,7 @@ TOPICS_PATH = os.path.join(REPO_ROOT, "data", "essay_topics.json")
 STATE_PATH = os.path.join(REPO_ROOT, "data", "asset_rotation.json")
 USED_PHOTOS_PATH = os.path.join(REPO_ROOT, "data", "used_photo_urls.json")
 CUSTOM_THUMBS_DIR = os.path.join(REPO_ROOT, "library", "custom_thumbs")
+QUEUE_DIR = os.path.join(REPO_ROOT, "queue")
 REPO_SLUG = "ming22234/mingtip-assets"
 BRANCH = "main"
 
@@ -1025,12 +1026,14 @@ function copyBlogContent() {{
 def git_commit_and_push(date_str):
     subprocess.run(["git", "config", "user.name", "github-actions[bot]"], cwd=REPO_ROOT, check=False)
     subprocess.run(["git", "config", "user.email", "github-actions[bot]@users.noreply.github.com"], cwd=REPO_ROOT, check=False)
-    subprocess.run(["git", "add", "data/", "generated/"], cwd=REPO_ROOT, check=True)
+    for folder in ("data", "generated", "queue"):
+        if os.path.exists(os.path.join(REPO_ROOT, folder)):
+            subprocess.run(["git", "add", folder], cwd=REPO_ROOT, check=True)
     diff = subprocess.run(["git", "diff", "--staged", "--quiet"], cwd=REPO_ROOT)
     if diff.returncode != 0:
-        subprocess.run(["git", "commit", "-m", f"chore: generate daily essays ({date_str})"], cwd=REPO_ROOT, check=True)
+        subprocess.run(["git", "commit", "-m", f"chore: deliver daily essays ({date_str})"], cwd=REPO_ROOT, check=True)
         subprocess.run(["git", "push"], cwd=REPO_ROOT, check=True)
-        print("[GIT] Pushed generated images & updated history.", flush=True)
+        print("[GIT] Pushed updated queue/generated history.", flush=True)
         time.sleep(3)
 
 
@@ -1094,32 +1097,109 @@ def raw_url(rel_path):
     return f"https://raw.githubusercontent.com/{REPO_SLUG}/{BRANCH}/{rel_posix}"
 
 
+def pop_queued_posts(count):
+    """Return up to `count` unsent Antigravity-crafted posts from queue/*/meta.json (FIFO)."""
+    if not os.path.isdir(QUEUE_DIR):
+        return [], 0
+    meta_files = sorted(glob.glob(os.path.join(QUEUE_DIR, "*", "meta.json")))
+    unsent = []
+    for mf in meta_files:
+        try:
+            with open(mf, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            if not meta.get("sent"):
+                unsent.append((mf, meta))
+        except Exception as e:
+            print(f"[WARN] Bad queue meta {mf}: {e}", flush=True)
+    picked = unsent[:count]
+    remaining_after = max(0, len(unsent) - len(picked))
+    return picked, remaining_after
+
+
+def send_queued_set_to_telegram(bot_token, chat_id, idx, total, meta, folder, remaining_after):
+    titles = [strip_tags(t) for t in meta.get("titles", [meta.get("topic", "오늘의 원고")])]
+    title_block = "\n".join(f"{i}. {t}" for i, t in enumerate(titles[:3], 1))
+    cat = meta.get("category", "관계·대화")
+    pillar = meta.get("pillar", "3050 라이프")
+    reminder = (
+        f"\n\n🔔 대기열에 고퀄리티 원고가 {remaining_after}편 남았습니다. 안티그래비티에서 다음 주 원고를 보충해 주세요!"
+        if remaining_after <= 2
+        else ""
+    )
+    caption = (
+        f"✨ [밍팁 고퀄리티 원고 {idx}/{total}] {pillar}\n"
+        f"📂 카테고리: {cat} (주제: 일상·생각)\n\n"
+        f"💡 추천 제목:\n{title_block}\n\n"
+        f"✅ 1) 아래 HTML → 본문 복사→Ctrl+V\n"
+        f"✅ 2) 이 썸네일 1장만 맨 위에 드래그{reminder}"
+    )
+    if len(caption) > 1000:
+        caption = caption[:995] + "..."
+
+    thumb_path = os.path.join(folder, meta.get("thumb_file", "01_thumb.jpg"))
+    html_path = os.path.join(folder, meta.get("html_file", "post.html"))
+    telegram_multipart(bot_token, "sendPhoto", {"chat_id": chat_id, "caption": caption}, "photo", thumb_path)
+    time.sleep(1)
+    telegram_multipart(
+        bot_token,
+        "sendDocument",
+        {"chat_id": chat_id, "caption": f"📎 복붙용 HTML ({idx}/{total}) - {titles[0] if titles else ''}"},
+        "document",
+        html_path,
+    )
+
+
 def run(count=2, push_git=True, dry_run=False):
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
-    if not api_key:
-        raise RuntimeError("GEMINI_API_KEY env var is required")
     if not dry_run and (not bot_token or not chat_id):
         raise RuntimeError("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID env vars are required")
 
     date_str = kst_today_str()
-    topics, selected, recent_titles = pick_topics(api_key, count)
+
+    # 1) Queue-First: deliver pre-crafted Antigravity high-quality posts if available!
+    queued_items, remaining_after = pop_queued_posts(count)
+    delivered = 0
+    for idx, (meta_path, meta) in enumerate(queued_items, 1):
+        folder = os.path.dirname(meta_path)
+        print(f"\n=== [QUEUE {idx}/{count}] Delivering: {meta.get('topic', meta_path)} ===", flush=True)
+        if not dry_run:
+            send_queued_set_to_telegram(bot_token, chat_id, idx, count, meta, folder, remaining_after)
+            time.sleep(1.5)
+        meta["sent"] = True
+        meta["sent_date"] = date_str
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f, ensure_ascii=False, indent=2)
+        delivered += 1
+
+    # 2) Fallback: if queue had fewer than `count`, auto-generate the rest so you NEVER miss a day
+    need_gen = count - delivered
+    if need_gen <= 0:
+        if push_git:
+            git_commit_and_push(date_str)
+        print("\nALL QUEUED POSTS DELIVERED!", flush=True)
+        return
+
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY env var is required for fallback generation")
+
+    topics, selected, recent_titles = pick_topics(api_key, need_gen)
     rot = load_rotation()
     used_photos = load_used_photos()
 
     pending_sends = []
-    for idx, topic_item in enumerate(selected, 1):
+    for offset, topic_item in enumerate(selected, 1):
+        idx = delivered + offset
         combo = pick_varied_combo(rot, topic_item)
         arch = combo["archetype"]
-        print(f"\n=== [{idx}/{len(selected)}] [{topic_item['pillar']}] {topic_item['topic']} | arch={arch} | voice={combo['voice']['id']} ===", flush=True)
+        print(f"\n=== [AUTO {idx}/{count}] [{topic_item['pillar']}] {topic_item['topic']} | arch={arch} | voice={combo['voice']['id']} ===", flush=True)
         post_data = generate_post_content(api_key, topic_item, combo, recent_titles)
 
         post_dir_rel = f"generated/{date_str}/{topic_item['id']}"
         post_dir_abs = os.path.join(REPO_ROOT, "generated", date_str, topic_item["id"])
         os.makedirs(post_dir_abs, exist_ok=True)
 
-        # Unique per-post thumbnail (1-of-1 custom illustration if present, else freshly fetched unique stock photo)
         p1 = os.path.join(post_dir_abs, "01_thumb.jpg")
         build_thumbnail_image(combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""), used_photos, p1, topic_id=topic_item["id"])
 
@@ -1153,8 +1233,8 @@ def run(count=2, push_git=True, dry_run=False):
 
     if not dry_run:
         for idx, topic_item, post_data, combo, p1, html_path in pending_sends:
-            print(f"  -> Sending [{idx}/{len(pending_sends)}] to Telegram...", flush=True)
-            send_post_set_to_telegram(bot_token, chat_id, idx, len(pending_sends), topic_item, post_data, combo, p1, html_path)
+            print(f"  -> Sending [{idx}/{count}] to Telegram...", flush=True)
+            send_post_set_to_telegram(bot_token, chat_id, idx, count, topic_item, post_data, combo, p1, html_path)
             time.sleep(1.5)
     print("\nALL DONE!", flush=True)
 
