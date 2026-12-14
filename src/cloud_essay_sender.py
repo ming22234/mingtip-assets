@@ -367,13 +367,15 @@ def generate_post_content(api_key, topic_item, combo, recent_titles):
 3. `tldr_card`: 상단 핵심 요약 Q&A 그래픽 카드용 (`q`: 28자 이내, `a`: 55자 이내).
 4. `visual_card`: 본문 중간 고유 인포그래픽 카드용 (`title`: 18자 이내, `rows`: 3개 항목 — `left` 10자 이내, `right` 26자 이내).
 5. `highlight_quote`: 마지막 저장용 현실 한 줄 (32자 이내).
-6. `photo_query`: 이 글 주제에 딱 어울리는 영문 실사 사진 검색어 2~4단어 (예: `organized refrigerator kitchen`, `healthy salad bowl table`, `minimalist closet folded clothes`, `notebook calculator desk`, `morning tea cozy bedroom`).
+6. `photo_query`: 대표 썸네일용 영문 실사 사진 검색어 2~4단어 (예: `organized refrigerator kitchen`, `healthy salad bowl table`).
+7. `body_photo_queries`: 본문 중간에 들어갈 **서로 다른 장면의 영문 라이프스타일 사진 검색어 2개** 배열 (예: `["cozy apartment living room sunlight", "warm herbal tea cup wooden table"]`).
 
 반드시 아래 JSON 스키마로만 응답하세요 (`blocks`에는 오늘 아키타입에 허용된 타입만 사용):
 {{
   "titles": ["고클릭 제목 1", "고클릭 제목 2", "고클릭 제목 3"],
   "thumb_lines": ["따옴표/숫자 훅 (12자 이내)", "핵심 상황 (15자 이내)", "결론 (14자 이내)"],
-  "photo_query": "영문 실사 사진 검색어 2~4단어",
+  "photo_query": "대표 썸네일 영문 검색어 2~4단어",
+  "body_photo_queries": ["본문 사진1 영문 검색어 2~4단어", "본문 사진2 영문 검색어 2~4단어"],
   "tldr_card": {{"q": "핵심 질문", "a": "핵심 요약 답변"}},
   "visual_card": {{
     "title": "한눈에 보는 핵심 정리",
@@ -446,7 +448,23 @@ def center_crop_square(im, size=900):
     return im.crop((left, top, left + side, top + side)).resize((size, size), Image.LANCZOS)
 
 
-def fetch_unique_topic_photo(query, used_urls):
+def center_crop_landscape(im, width=900, height=600):
+    im = im.convert("RGB")
+    w, h = im.size
+    target_ratio = width / float(height)
+    cur_ratio = w / float(h)
+    if cur_ratio > target_ratio:
+        new_w = int(h * target_ratio)
+        left = (w - new_w) // 2
+        box = (left, 0, left + new_w, h)
+    else:
+        new_h = int(w / target_ratio)
+        top = (h - new_h) // 2
+        box = (0, top, w, top + new_h)
+    return im.crop(box).resize((width, height), Image.LANCZOS)
+
+
+def fetch_unique_topic_photo(query, used_urls, landscape=False):
     """Fetch a brand-new, curated high-aesthetic stock photo matching the post topic (StockSnap/Rawpixel/WordPress via Openverse)."""
     headers = {"User-Agent": "MingtipBlogBot/1.0 (https://github.com/ming22234/mingtip-assets)"}
     q = (query or "coffee notebook").strip()
@@ -489,7 +507,7 @@ def fetch_unique_topic_photo(query, used_urls):
                 continue
             used_urls.add(u)
             print(f"  -> Fetched unique stock photo: {u[:80]}", flush=True)
-            return center_crop_square(im, 900)
+            return center_crop_landscape(im, 900, 600) if landscape else center_crop_square(im, 900)
         except Exception:
             continue
     return None
@@ -879,11 +897,20 @@ def build_post_html(date_str, slug, topic_item, post_data, combo, thumb_path, bo
     raw_blocks = post_data.get("blocks", [])
     total_b = max(1, len(raw_blocks))
     img_positions = {}
-    if len(body_imgs) == 1:
+    n_imgs = len(body_imgs)
+    if n_imgs == 1:
         img_positions[max(1, total_b // 2)] = body_imgs[0]
-    elif len(body_imgs) >= 2:
-        img_positions[max(1, total_b // 3)] = body_imgs[0]
-        img_positions[max(2, total_b - 2)] = body_imgs[1]
+    elif n_imgs > 1:
+        used_pos = set()
+        for k, bimg in enumerate(body_imgs):
+            frac = (k + 1) / float(n_imgs + 1)
+            pos = max(1, min(total_b - 1, int(round(total_b * frac))))
+            while pos in used_pos and pos < total_b - 1:
+                pos += 1
+            while pos in used_pos and pos > 0:
+                pos -= 1
+            used_pos.add(pos)
+            img_positions[pos] = bimg
 
     rendered = []
     for idx, blk in enumerate(raw_blocks):
@@ -967,7 +994,7 @@ def build_post_html(date_str, slug, topic_item, post_data, combo, thumb_path, bo
 <div class="toolbar">
   <div>
     <strong>📝 밍팁 노트 ({date_str}) · {html_lib.escape(topic_item["pillar"])}</strong><br>
-    <span style="font-size:12px; color:#d6ccc2;">구조: <b>{arch}</b> · 말투: <b>{voice["label"]}</b> · 고유 이미지 4장 (중복 0%)</span>
+    <span style="font-size:12px; color:#d6ccc2;">구조: <b>{arch}</b> · 말투: <b>{voice["label"]}</b> · 고유 이미지 {1 + len(body_imgs)}장 (중복 0%)</span>
   </div>
   <div class="btn-group">
     {"".join(dl_buttons)}
@@ -1007,7 +1034,7 @@ function copyBlogContent() {{
   sel.addRange(range);
   try {{
     document.execCommand('copy');
-    alert('✅ 본문 + 고유 이미지 3장이 복사되었습니다! 스마트에디터에 Ctrl+V 후 썸네일 1장만 맨 위에 드래그하세요.');
+    alert('✅ 본문 + 고유 이미지 {len(body_imgs)}장이 복사되었습니다! 스마트에디터에 Ctrl+V 후 썸네일 1장만 맨 위에 드래그하세요.');
   }} catch (err) {{
     alert('복사 실패: 본문 영역을 마우스로 드래그해 Ctrl+C 해주세요.');
   }}
@@ -1205,16 +1232,36 @@ def run(count=2, push_git=True, dry_run=False):
         build_thumbnail_image(combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""), used_photos, p1, topic_id=topic_item["id"])
 
         body_imgs = []
-        if arch in ("versus_compare", "self_checklist", "daily_routine"):
-            p2 = os.path.join(post_dir_abs, "02_visual.png")
+        b_queries = post_data.get("body_photo_queries") or []
+        if isinstance(b_queries, str):
+            b_queries = [b_queries]
+        if not b_queries and post_data.get("photo_query"):
+            b_queries = [post_data["photo_query"], "cozy home interior sunlight"]
+
+        if b_queries:
+            ph1 = fetch_unique_topic_photo(b_queries[0], used_photos, landscape=True)
+            if ph1 is not None:
+                p_ph1 = os.path.join(post_dir_abs, "02_photo1.jpg")
+                ph1.save(p_ph1, quality=88, optimize=True)
+                body_imgs.append(("photo1", "실사1", p_ph1, raw_url(f"{post_dir_rel}/02_photo1.jpg")))
+
+        if post_data.get("visual_card"):
+            p2 = os.path.join(post_dir_abs, "03_visual.png")
             built_v = build_visual_infographic_image(post_data.get("visual_card", {}), combo, p2)
             if built_v:
-                body_imgs.append(("visual", "정리표", p2, raw_url(f"{post_dir_rel}/02_visual.png")))
+                body_imgs.append(("visual", "정리표", p2, raw_url(f"{post_dir_rel}/03_visual.png")))
 
-        p3 = os.path.join(post_dir_abs, "03_takeaway.png")
+        if len(b_queries) >= 2:
+            ph2 = fetch_unique_topic_photo(b_queries[1], used_photos, landscape=True)
+            if ph2 is not None:
+                p_ph2 = os.path.join(post_dir_abs, "04_photo2.jpg")
+                ph2.save(p_ph2, quality=88, optimize=True)
+                body_imgs.append(("photo2", "실사2", p_ph2, raw_url(f"{post_dir_rel}/04_photo2.jpg")))
+
+        p3 = os.path.join(post_dir_abs, "05_takeaway.png")
         quote = post_data.get("highlight_quote") or (post_data.get("titles", [""])[0])
         build_takeaway_card_image(quote, combo, p3)
-        body_imgs.append(("takeaway", "한줄카드", p3, raw_url(f"{post_dir_rel}/03_takeaway.png")))
+        body_imgs.append(("takeaway", "한줄카드", p3, raw_url(f"{post_dir_rel}/05_takeaway.png")))
 
         slug = f"{date_str}_{slugify(topic_item['topic'])}"
         html_path = os.path.join(post_dir_abs, f"{slug}.html")

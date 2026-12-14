@@ -57,26 +57,44 @@ def enqueue(spec_path, thumb_raw_path, body_img_paths=None):
         combo["thumb_style"] = "clean_poster_bold"
         ces.build_thumbnail_image(combo, spec.get("thumb_lines", []), "", set(), p1)
 
-    # 2) Body images: bespoke body illustration(s) + optional tight visual/takeaway card
+    # 2) Body images: bespoke body illustration(s) + curated topic photos + infographic + takeaway card
+    used_photos = ces.load_used_photos()
     body_imgs = []
-    for idx, bpath in enumerate(body_img_paths or [], 2):
+    img_seq = 2
+    for bpath in (body_img_paths or []):
         if os.path.isfile(bpath):
             im = Image.open(bpath).convert("RGB")
             w = 900
             h = int(im.height * w / im.width)
-            out_b = os.path.join(q_abs, f"{idx:02d}_scene.jpg")
+            out_b = os.path.join(q_abs, f"{img_seq:02d}_scene.jpg")
             im.resize((w, h), Image.LANCZOS).save(out_b, quality=88, optimize=True)
-            body_imgs.append((f"scene{idx}", f"이미지{idx-1}", out_b, ces.raw_url(f"{q_rel}/{idx:02d}_scene.jpg")))
+            body_imgs.append((f"scene{img_seq}", f"일러스트{img_seq-1}", out_b, ces.raw_url(f"{q_rel}/{img_seq:02d}_scene.jpg")))
+            img_seq += 1
 
-    if spec.get("visual_card") and topic_item["archetype"] in ("versus_compare", "self_checklist", "daily_routine"):
+    b_queries = spec.get("body_photo_queries") or []
+    if isinstance(b_queries, str):
+        b_queries = [b_queries]
+    for q_idx, bq in enumerate(b_queries, 1):
+        ph = ces.fetch_unique_topic_photo(bq, used_photos, landscape=True)
+        if ph is not None:
+            out_p = os.path.join(q_abs, f"{img_seq:02d}_photo{q_idx}.jpg")
+            ph.save(out_p, quality=88, optimize=True)
+            body_imgs.append((f"photo{q_idx}", f"실사{q_idx}", out_p, ces.raw_url(f"{q_rel}/{img_seq:02d}_photo{q_idx}.jpg")))
+            img_seq += 1
+
+    if spec.get("visual_card"):
         pv = os.path.join(q_abs, "visual.png")
         if ces.build_visual_infographic_image(spec["visual_card"], combo, pv):
-            body_imgs.append(("visual", "정리표", pv, ces.raw_url(f"{q_rel}/visual.png")))
+            # Place infographic card in the middle of body_imgs if multiple photos exist
+            insert_at = min(1, len(body_imgs))
+            body_imgs.insert(insert_at, ("visual", "정리표", pv, ces.raw_url(f"{q_rel}/visual.png")))
 
     if spec.get("highlight_quote"):
         pq = os.path.join(q_abs, "takeaway.png")
         ces.build_takeaway_card_image(spec["highlight_quote"], combo, pq)
         body_imgs.append(("takeaway", "한줄카드", pq, ces.raw_url(f"{q_rel}/takeaway.png")))
+
+    ces.save_used_photos(used_photos)
 
     slug = f"{date_str}_{ces.slugify(spec['titles'][0])}"
     html_name = f"{slug}.html"
