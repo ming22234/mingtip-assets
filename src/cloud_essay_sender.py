@@ -464,17 +464,64 @@ def center_crop_landscape(im, width=900, height=600):
     return im.crop(box).resize((width, height), Image.LANCZOS)
 
 
-def fetch_unique_topic_photo(query, used_urls, landscape=False):
-    """Fetch a brand-new, curated high-aesthetic stock photo matching the post topic (StockSnap/Rawpixel/WordPress via Openverse)."""
+def verify_photo_with_gemini(api_key, pil_im, topic_text, scene_hint=""):
+    """Use Gemini Vision to reject off-topic, weird, clipart, or low-quality stock photos before inserting into a blog post."""
+    if not api_key or not topic_text:
+        return True
+    try:
+        thumb = pil_im.convert("RGB").copy()
+        thumb.thumbnail((420, 420), Image.LANCZOS)
+        buf = io.BytesIO()
+        thumb.save(buf, format="JPEG", quality=75)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        prompt = (
+            f"당신은 한국 30~50대 라이프스타일 네이버 블로그의 까다로운 이미지 검수 에디터입니다.\n"
+            f"글 주제: {topic_text}\n"
+            f"요청 장면: {scene_hint or topic_text}\n\n"
+            f"이 사진이 위 블로그 글에 자연스럽고 세련되게 어울리는 고화질 실사 사진인지 엄격히 판정하세요.\n"
+            f"다음 중 하나라도 해당되면 반드시 ok=false로 탈락시키세요:\n"
+            f"1) 글 주제와 동떨어지거나 뜬금없는 사물·동물·풍경·외국 문화(예: 한국 결혼식/축의금 글인데 서양 달러 지폐나 엉뚱한 만화/그래픽)\n"
+            f"2) 촌스러운 클립아트, 일러스트, 빈티지 스캔, 과도한 텍스트/워터마크/로고\n"
+            f"3) 기괴하거나 부담스러운 인물 클로즈업, 흐릿하거나 어두운 저화질 사진\n\n"
+            f"반드시 JSON만 반환하세요: {{\"ok\": true 또는 false, \"reason\": \"15자 이내 사유\"}}"
+        )
+        payload = {
+            "contents": [{
+                "role": "user",
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+                ],
+            }],
+            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
+        }
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+        res = http_json(url, payload, timeout=30)
+        parts = res["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts).strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*", "", text)
+            text = re.sub(r"\s*```$", "", text)
+        verdict = json.loads(text)
+        ok = bool(verdict.get("ok"))
+        reason = verdict.get("reason", "")
+        print(f"    [VISION] {'PASS' if ok else 'REJECT'} ({reason})", flush=True)
+        return ok
+    except Exception as e:
+        print(f"    [VISION WARN] check skipped ({e})", flush=True)
+        return True
+
+
+def fetch_unique_topic_photo(query, used_urls, landscape=False, api_key="", topic_text=""):
+    """Fetch a brand-new, curated high-aesthetic StockSnap photo verified by Gemini Vision against the Korean topic."""
     headers = {"User-Agent": "MingtipBlogBot/1.0 (https://github.com/ming22234/mingtip-assets)"}
-    q = (query or "coffee notebook").strip()
+    q = (query or "").strip()
+    if not q:
+        return None
     words = q.split()
     queries = [q]
     if len(words) > 2:
         queries.append(" ".join(words[:2]))
-    if len(words) > 1:
-        queries.append(words[0])
-    queries.append("morning coffee sunlight")
 
     candidates = []
     seen_c = set()
@@ -482,7 +529,7 @@ def fetch_unique_topic_photo(query, used_urls, landscape=False):
         try:
             ov_url = (
                 f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(cur_q)}"
-                "&source=stocksnap,rawpixel,wordpress&page_size=15&extension=jpg"
+                "&source=stocksnap&page_size=15&extension=jpg"
             )
             req = urllib.request.Request(ov_url, headers=headers)
             with urllib.request.urlopen(req, timeout=12) as r:
@@ -491,12 +538,15 @@ def fetch_unique_topic_photo(query, used_urls, landscape=False):
                     if u and u not in used_urls and u not in seen_c:
                         candidates.append(u)
                         seen_c.add(u)
-            if len(candidates) >= 5:
+            if len(candidates) >= 8:
                 break
         except Exception as e:
             print(f"[WARN] Openverse stock search failed ({cur_q}): {e}", flush=True)
 
+    checked = 0
     for u in candidates:
+        if checked >= 6:
+            break
         try:
             req = urllib.request.Request(u, headers=headers)
             with urllib.request.urlopen(req, timeout=15) as r:
@@ -505,15 +555,19 @@ def fetch_unique_topic_photo(query, used_urls, landscape=False):
             im.load()
             if min(im.size) < 480:
                 continue
+            checked += 1
+            if api_key and topic_text and not verify_photo_with_gemini(api_key, im, topic_text, scene_hint=q):
+                continue
             used_urls.add(u)
-            print(f"  -> Fetched unique stock photo: {u[:80]}", flush=True)
+            print(f"  -> Fetched verified stock photo: {u[:80]}", flush=True)
             return center_crop_landscape(im, 900, 600) if landscape else center_crop_square(im, 900)
         except Exception:
             continue
+    print(f"  -> No verified matching photo found for '{q}'; skipping to avoid off-topic image.", flush=True)
     return None
 
 
-def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path, topic_id=""):
+def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path, topic_id="", api_key="", topic_text=""):
     style = combo["thumb_style"]
     lines = [strip_tags(l) for l in (thumb_lines + ["", "", ""])[:3]]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -527,7 +581,7 @@ def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path, 
         if style == "clean_poster_bold":
             style = "bold_yellow_hook"  # Always showcase bespoke illustration!
     elif style != "clean_poster_bold":
-        real_photo = fetch_unique_topic_photo(photo_query, used_urls)
+        real_photo = fetch_unique_topic_photo(photo_query, used_urls, api_key=api_key, topic_text=topic_text)
         if real_photo is None:
             style = "clean_poster_bold"  # Never recycle old illustrations!
 
@@ -1229,17 +1283,20 @@ def run(count=2, push_git=True, dry_run=False):
         os.makedirs(post_dir_abs, exist_ok=True)
 
         p1 = os.path.join(post_dir_abs, "01_thumb.jpg")
-        build_thumbnail_image(combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""), used_photos, p1, topic_id=topic_item["id"])
+        build_thumbnail_image(
+            combo, post_data.get("thumb_lines", []), post_data.get("photo_query", ""),
+            used_photos, p1, topic_id=topic_item["id"], api_key=api_key, topic_text=topic_item["topic"],
+        )
 
         body_imgs = []
         b_queries = post_data.get("body_photo_queries") or []
         if isinstance(b_queries, str):
             b_queries = [b_queries]
         if not b_queries and post_data.get("photo_query"):
-            b_queries = [post_data["photo_query"], "cozy home interior sunlight"]
+            b_queries = [post_data["photo_query"]]
 
         if b_queries:
-            ph1 = fetch_unique_topic_photo(b_queries[0], used_photos, landscape=True)
+            ph1 = fetch_unique_topic_photo(b_queries[0], used_photos, landscape=True, api_key=api_key, topic_text=topic_item["topic"])
             if ph1 is not None:
                 p_ph1 = os.path.join(post_dir_abs, "02_photo1.jpg")
                 ph1.save(p_ph1, quality=88, optimize=True)
@@ -1252,7 +1309,7 @@ def run(count=2, push_git=True, dry_run=False):
                 body_imgs.append(("visual", "정리표", p2, raw_url(f"{post_dir_rel}/03_visual.png")))
 
         if len(b_queries) >= 2:
-            ph2 = fetch_unique_topic_photo(b_queries[1], used_photos, landscape=True)
+            ph2 = fetch_unique_topic_photo(b_queries[1], used_photos, landscape=True, api_key=api_key, topic_text=topic_item["topic"])
             if ph2 is not None:
                 p_ph2 = os.path.join(post_dir_abs, "04_photo2.jpg")
                 ph2.save(p_ph2, quality=88, optimize=True)
