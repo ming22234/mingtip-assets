@@ -89,10 +89,7 @@ def enqueue(spec_path, thumb_raw_path, body_img_paths=None):
             insert_at = min(1, len(body_imgs))
             body_imgs.insert(insert_at, ("visual", "정리표", pv, ces.raw_url(f"{q_rel}/visual.png")))
 
-    if spec.get("highlight_quote"):
-        pq = os.path.join(q_abs, "takeaway.png")
-        ces.build_takeaway_card_image(spec["highlight_quote"], combo, pq)
-        body_imgs.append(("takeaway", "한줄카드", pq, ces.raw_url(f"{q_rel}/takeaway.png")))
+    # 썰렁한 단색 한줄카드(takeaway.png)는 AI 티 제거를 위해 생성 생략 (본문 강조 박스로 대체)
 
     ces.save_used_photos(used_photos)
 
@@ -101,12 +98,14 @@ def enqueue(spec_path, thumb_raw_path, body_img_paths=None):
     html_path = os.path.join(q_abs, html_name)
     ces.build_post_html(date_str, slug, topic_item, spec, combo, p1, body_imgs, html_path)
 
+    clean_tags = [ces.strip_tags(t).lstrip("#").strip() for t in (spec.get("hashtags") or []) if ces.strip_tags(t).strip()]
     meta = {
         "id": post_id,
         "pillar": topic_item["pillar"],
         "category": topic_item["category"],
         "topic": topic_item["topic"],
         "titles": [ces.strip_tags(t) for t in spec.get("titles", [])],
+        "tags": clean_tags[:10],
         "thumb_file": "01_thumb.jpg",
         "html_file": html_name,
         "created_by": "antigravity",

@@ -67,21 +67,16 @@ VOICES = [
 ]
 
 THUMB_STYLES = [
-    "high_contrast_dark",
     "bold_yellow_hook",
-    "bottom_magazine_card",
-    "split_editorial",
-    "top_band_serif",
-    "right_panel_split",
-    "polaroid_frame",
-    "clean_poster_bold",
+    "high_contrast_dark",
+    "editorial_gradient",
 ]
 BODY_THEMES = [
     {"name": "warm_terracotta", "accent": "#9a3412", "text": "#1c1917", "muted": "#57534e", "box_bg": "#faf6f0", "box_border": "#e7ddd0", "body_size": 16, "line_height": 1.9, "h3_size": 20, "h3_style": "left_bar"},
-    {"name": "sage_clean", "accent": "#365314", "text": "#1f2937", "muted": "#4b5563", "box_bg": "#f4f7f0", "box_border": "#d9e3cc", "body_size": 15.5, "line_height": 1.9, "h3_size": 19, "h3_style": "top_rule"},
-    {"name": "navy_pro", "accent": "#1e3a5f", "text": "#0f172a", "muted": "#475569", "box_bg": "#f1f5f9", "box_border": "#cbd5e1", "body_size": 16, "line_height": 1.85, "h3_size": 20, "h3_style": "soft_bar"},
-    {"name": "burgundy_crisp", "accent": "#881337", "text": "#1c1917", "muted": "#57534e", "box_bg": "#fdf2f4", "box_border": "#f0d4da", "body_size": 16, "line_height": 1.95, "h3_size": 19, "h3_style": "top_rule"},
-    {"name": "charcoal_minimal", "accent": "#18181b", "text": "#27272a", "muted": "#52525b", "box_bg": "#f4f4f5", "box_border": "#d4d4d8", "body_size": 15.5, "line_height": 1.9, "h3_size": 20, "h3_style": "minimal"},
+    {"name": "sage_clean", "accent": "#365314", "text": "#1f2937", "muted": "#4b5563", "box_bg": "#f4f7f0", "box_border": "#d9e3cc", "body_size": 16, "line_height": 1.9, "h3_size": 20, "h3_style": "left_bar"},
+    {"name": "navy_pro", "accent": "#1e3a5f", "text": "#0f172a", "muted": "#475569", "box_bg": "#f1f5f9", "box_border": "#cbd5e1", "body_size": 16, "line_height": 1.9, "h3_size": 20, "h3_style": "left_bar"},
+    {"name": "burgundy_crisp", "accent": "#881337", "text": "#1c1917", "muted": "#57534e", "box_bg": "#fdf2f4", "box_border": "#f0d4da", "body_size": 16, "line_height": 1.9, "h3_size": 20, "h3_style": "left_bar"},
+    {"name": "charcoal_minimal", "accent": "#18181b", "text": "#27272a", "muted": "#52525b", "box_bg": "#f4f4f5", "box_border": "#d4d4d8", "body_size": 16, "line_height": 1.9, "h3_size": 20, "h3_style": "left_bar"},
 ]
 POSTER_PALETTES = [
     ("#14213D", "#FFFFFF", "#FDE047", "#334770"),  # Deep Navy + Bright Yellow
@@ -568,6 +563,7 @@ def fetch_unique_topic_photo(query, used_urls, landscape=False, api_key="", topi
 
 
 def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path, topic_id="", api_key="", topic_text=""):
+    """고대비 풀블리드 매거진 스타일 1:1 썸네일 (투박한 흰 박스/폴라로이드 프레임 제거)."""
     style = combo["thumb_style"]
     lines = [strip_tags(l) for l in (thumb_lines + ["", "", ""])[:3]]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -577,181 +573,150 @@ def build_thumbnail_image(combo, thumb_lines, photo_query, used_urls, out_path, 
     custom_path = os.path.join(CUSTOM_THUMBS_DIR, f"{topic_id}.jpg") if topic_id else ""
     if custom_path and os.path.isfile(custom_path):
         print(f"  -> Using 1-of-1 custom illustration: {topic_id}.jpg", flush=True)
-        real_photo = Image.open(custom_path).convert("RGB").resize((900, 900), Image.LANCZOS)
-        if style == "clean_poster_bold":
-            style = "bold_yellow_hook"  # Always showcase bespoke illustration!
+        real_photo = Image.open(custom_path).convert("RGB").resize((1080, 1080), Image.LANCZOS)
     elif style != "clean_poster_bold":
-        real_photo = fetch_unique_topic_photo(photo_query, used_urls, api_key=api_key, topic_text=topic_text)
-        if real_photo is None:
-            style = "clean_poster_bold"  # Never recycle old illustrations!
+        ph = fetch_unique_topic_photo(photo_query, used_urls, api_key=api_key, topic_text=topic_text)
+        if ph is not None:
+            real_photo = ph.resize((1080, 1080), Image.LANCZOS)
+        else:
+            style = "clean_poster_bold"
 
-    if style == "high_contrast_dark":
-        im = real_photo
-        overlay = Image.new("RGBA", (900, 900), (15, 18, 24, 155))
-        im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
+    def _draw_shadow_text(draw_obj, xy, txt, font, fill, anchor=None, off=4):
+        x, y = xy
+        kw = {"anchor": anchor} if anchor else {}
+        draw_obj.text((x + off, y + off), txt, font=font, fill=(0, 0, 0, 210), **kw)
+        draw_obj.text((x, y), txt, font=font, fill=fill, **kw)
+
+    if real_photo is None or style == "clean_poster_bold":
+        im = Image.new("RGB", (1080, 1080), bg_hex if bg_hex != "#F7F3EC" else "#14213D")
         draw = ImageDraw.Draw(im)
-        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 56, 780, 34)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 54, 780, 32)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 56, 780, 34)
-        draw.text((450, 310), lines[0], font=f1, fill="#FDE047", anchor="mm")
-        draw.line([(360, 378), (540, 378)], fill="#FDE047", width=4)
-        draw.text((450, 456), lines[1], font=f2, fill="#FFFFFF", anchor="mm")
-        draw.text((450, 540), lines[2], font=f3, fill="#FFFFFF", anchor="mm")
-
-    elif style == "bold_yellow_hook":
-        im = real_photo
-        overlay = Image.new("RGBA", (900, 900), (0, 0, 0, 0))
+        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 66, 920, 38)
+        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 68, 920, 38)
+        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 68, 920, 38)
+        draw.text((540, 360), lines[0], font=f1, fill="#FDE047", anchor="mm")
+        draw.line([(430, 440), (650, 440)], fill="#FDE047", width=5)
+        draw.text((540, 540), lines[1], font=f2, fill="#FFFFFF", anchor="mm")
+        draw.text((540, 645), lines[2], font=f3, fill="#FFFFFF", anchor="mm")
+    elif style == "high_contrast_dark":
+        im = real_photo.convert("RGBA")
+        overlay = Image.new("RGBA", (1080, 1080), (14, 18, 28, 138))
+        im = Image.alpha_composite(im, overlay)
+        draw = ImageDraw.Draw(im)
+        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 66, 920, 38)
+        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 70, 920, 40)
+        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 70, 920, 40)
+        _draw_shadow_text(draw, (540, 380), lines[0], f1, (255, 224, 71, 255), anchor="mm")
+        draw.line([(440, 452), (640, 452)], fill=(255, 224, 71, 230), width=5)
+        _draw_shadow_text(draw, (540, 540), lines[1], f2, (255, 255, 255, 255), anchor="mm")
+        _draw_shadow_text(draw, (540, 645), lines[2], f3, (255, 255, 255, 255), anchor="mm")
+        im = im.convert("RGB")
+    else:
+        # bold_yellow_hook / editorial_gradient: 풀블리드 일러스트 + 하단 자연스러운 다크 그라데이션
+        im = real_photo.convert("RGBA")
+        overlay = Image.new("RGBA", (1080, 1080), (0, 0, 0, 0))
         odraw = ImageDraw.Draw(overlay)
-        for y in range(400, 900):
-            alpha = int(230 * ((y - 400) / 500.0))
-            odraw.line([(0, y), (900, y)], fill=(15, 15, 15, alpha))
-        im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
+        grad_start = 480
+        for y in range(grad_start, 1080):
+            t = (y - grad_start) / float(1080 - grad_start)
+            alpha = int(232 * (t ** 1.25))
+            odraw.line([(0, y), (1080, y)], fill=(12, 16, 26, alpha))
+        im = Image.alpha_composite(im, overlay)
         draw = ImageDraw.Draw(im)
-        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 50, 800, 32)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 52, 800, 32)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 52, 800, 32)
-        draw.text((64, 590), lines[0], font=f1, fill="#FDE047")
-        draw.text((64, 670), lines[1], font=f2, fill="#FFFFFF")
-        draw.text((64, 750), lines[2], font=f3, fill="#FFFFFF")
+        active = [l for l in lines if l]
+        if len(active) <= 2:
+            l1 = active[0] if active else ""
+            l2 = active[1] if len(active) > 1 else ""
+            f1 = fit_font(draw, l1, FONT_GOTHIC_BOLD, 66, 940, 38)
+            f2 = fit_font(draw, l2, FONT_GOTHIC_BOLD, 78, 940, 42)
+            _draw_shadow_text(draw, (540, 810), l1, f1, (255, 218, 68, 255), anchor="mm")
+            _draw_shadow_text(draw, (540, 915), l2, f2, (255, 255, 255, 255), anchor="mm")
+        else:
+            f1 = fit_font(draw, active[0], FONT_GOTHIC_BOLD, 56, 940, 34)
+            f2 = fit_font(draw, active[1], FONT_GOTHIC_BOLD, 66, 940, 38)
+            f3 = fit_font(draw, active[2], FONT_GOTHIC_BOLD, 66, 940, 38)
+            _draw_shadow_text(draw, (540, 750), active[0], f1, (255, 218, 68, 255), anchor="mm")
+            _draw_shadow_text(draw, (540, 845), active[1], f2, (255, 255, 255, 255), anchor="mm")
+            _draw_shadow_text(draw, (540, 940), active[2], f3, (255, 255, 255, 255), anchor="mm")
+        im = im.convert("RGB")
 
-    elif style == "clean_poster_bold":
-        im = Image.new("RGB", (900, 900), bg_hex)
-        draw = ImageDraw.Draw(im)
-        draw.rectangle([44, 44, 856, 856], outline=line_hex, width=3)
-        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 56, 740, 34)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 54, 740, 32)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 56, 740, 34)
-        draw.text((450, 290), lines[0], font=f1, fill=acc_hex, anchor="mm")
-        draw.line([(360, 372), (540, 372)], fill=line_hex, width=4)
-        draw.text((450, 464), lines[1], font=f2, fill=fg_hex, anchor="mm")
-        draw.text((450, 556), lines[2], font=f3, fill=fg_hex, anchor="mm")
-
-    elif style == "bottom_magazine_card":
-        im = real_photo
-        overlay = Image.new("RGBA", (900, 900), (0, 0, 0, 0))
-        odraw = ImageDraw.Draw(overlay)
-        odraw.rounded_rectangle([40, 545, 860, 860], radius=20, fill=(255, 255, 255, 242), outline=(220, 215, 208, 255), width=2)
-        im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
-        draw = ImageDraw.Draw(im)
-        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 46, 740, 30)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 46, 740, 30)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 46, 740, 30)
-        draw.text((82, 594), lines[0], font=f1, fill=combo["theme"]["accent"])
-        draw.text((82, 668), lines[1], font=f2, fill="#111827")
-        draw.text((82, 744), lines[2], font=f3, fill="#111827")
-
-    elif style == "top_band_serif":
-        im = real_photo
-        overlay = Image.new("RGBA", (900, 900), (0, 0, 0, 0))
-        odraw = ImageDraw.Draw(overlay)
-        odraw.rectangle([0, 0, 900, 315], fill=(252, 249, 244, 232))
-        odraw.line([(0, 315), (900, 315)], fill=(224, 216, 204, 255), width=2)
-        im = Image.alpha_composite(im.convert("RGBA"), overlay).convert("RGB")
-        draw = ImageDraw.Draw(im)
-        f1 = fit_font(draw, lines[0], FONT_SERIF_BOLD, 44, 780, 28)
-        f2 = fit_font(draw, lines[1], FONT_SERIF_BOLD, 48, 780, 30)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 44, 780, 28)
-        draw.text((450, 80), lines[0], font=f1, fill=combo["theme"]["accent"], anchor="mm")
-        draw.text((450, 156), lines[1], font=f2, fill="#111827", anchor="mm")
-        draw.text((450, 232), lines[2], font=f3, fill="#374151", anchor="mm")
-
-    elif style == "right_panel_split":
-        im = Image.new("RGB", (900, 900), bg_hex)
-        im.paste(real_photo.crop((210, 0, 690, 900)), (0, 0))
-        draw = ImageDraw.Draw(im)
-        f1 = fit_font(draw, lines[0], FONT_SERIF_BOLD, 38, 344, 24)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 40, 344, 24)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 40, 344, 24)
-        draw.line([(516, 235), (606, 235)], fill=acc_hex, width=5)
-        draw.text((516, 285), lines[0], font=f1, fill=acc_hex)
-        draw.text((516, 375), lines[1], font=f2, fill=fg_hex)
-        draw.text((516, 460), lines[2], font=f3, fill=fg_hex)
-
-    elif style == "polaroid_frame":
-        im = Image.new("RGB", (900, 900), "#FFFFFF")
-        top_photo = real_photo.crop((0, 160, 900, 710)).resize((820, 500), Image.LANCZOS)
-        im.paste(top_photo, (40, 40))
-        draw = ImageDraw.Draw(im)
-        draw.rectangle([40, 40, 860, 540], outline="#E5E7EB", width=2)
-        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 42, 780, 26)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 46, 780, 28)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 44, 780, 28)
-        draw.text((450, 610), lines[0], font=f1, fill=combo["theme"]["accent"], anchor="mm")
-        draw.text((450, 690), lines[1], font=f2, fill="#111827", anchor="mm")
-        draw.text((450, 770), lines[2], font=f3, fill="#374151", anchor="mm")
-
-    else:  # split_editorial
-        im = Image.new("RGB", (900, 900), bg_hex)
-        im.paste(real_photo.crop((210, 0, 690, 900)), (420, 0))
-        draw = ImageDraw.Draw(im)
-        f1 = fit_font(draw, lines[0], FONT_GOTHIC_BOLD, 40, 344, 24)
-        f2 = fit_font(draw, lines[1], FONT_GOTHIC_BOLD, 40, 344, 24)
-        f3 = fit_font(draw, lines[2], FONT_GOTHIC_BOLD, 42, 344, 24)
-        draw.line([(42, 235), (132, 235)], fill=acc_hex, width=5)
-        draw.text((42, 285), lines[0], font=f1, fill=acc_hex)
-        draw.text((42, 375), lines[1], font=f2, fill=fg_hex)
-        draw.text((42, 460), lines[2], font=f3, fill=fg_hex)
-
-    im.save(out_path, quality=90, optimize=True)
+    # EXIF 제거된 깨끗한 JPEG 저장
+    clean = Image.new("RGB", im.size)
+    clean.paste(im)
+    clean.save(out_path, "JPEG", quality=92, optimize=True)
     return out_path
 
 
 def build_visual_infographic_image(vcard, combo, out_path):
-    """Tight, zero-dead-whitespace editorial summary image with 3 rotating skins (no AI pill badges)."""
+    """프로 에디토리얼 요약 인포그래픽 카드 (상단 헤더 배너 + 번호 원형 배지 + 카드형 행 분리)."""
     title = strip_tags(vcard.get("title", "핵심 포인트 정리"))
-    rows = (vcard.get("rows") or [])[:4]
+    rows = (vcard.get("rows") or [])[:5]
     if not rows:
         return None
 
     theme = combo["theme"]
-    skin = combo.get("card_skin", 0) % 3
-    W = 900
-    pad_x = 64
-    pad_top = 56
-    pad_bot = 52
-    row_h = 98
+    acc_col = theme["accent"]
+    W = 960
+    header_h = 128
+    pad_x = 48
+    card_gap = 16
+    row_h = 104
+    pad_bot = 42
+    H = header_h + 32 + len(rows) * row_h + max(0, len(rows) - 1) * card_gap + pad_bot
 
-    H = pad_top + 74 + len(rows) * row_h + pad_bot
+    # 팔레트 설정 (깔끔한 라이트 에디토리얼 베이스 + 진한 헤더)
+    palettes = [
+        ("#1E293B", "#FDE047", "#2563EB", "#F8FAFC", "#E2E8F0"),  # 네이비 헤더 + 블루 포인트
+        ("#1E3A2F", "#FCD34D", "#15803D", "#F7FAF8", "#D9E7DF"),  # 포레스트 헤더 + 그린 포인트
+        ("#3F2318", "#FDBA74", "#B45309", "#FBF8F5", "#EAE0D5"),  # 웜 브라운 헤더 + 테라코타 포인트
+    ]
+    skin = combo.get("card_skin", 0) % len(palettes)
+    hdr_bg, hdr_sub, badge_bg, canvas_bg, card_border = palettes[skin]
 
-    if skin == 0:  # Clean white editorial list
-        bg_col, title_col, acc_col, text_col, div_col = "#FFFFFF", "#111827", theme["accent"], "#374151", "#E5E7EB"
-    elif skin == 1:  # Warm paper magazine note
-        bg_col, title_col, acc_col, text_col, div_col = "#FAF7F2", "#1C1917", theme["accent"], "#44403C", "#E6DEC8"
-    else:  # Sleek dark card
-        bg_hex, fg_hex, acc_hex, line_hex = combo["poster_palette"]
-        if bg_hex == "#F7F3EC":
-            bg_hex, fg_hex, acc_hex, line_hex = "#1E293B", "#F8FAFC", "#FDE047", "#334155"
-        bg_col, title_col, acc_col, text_col, div_col = bg_hex, fg_hex, acc_hex, "#E2E8F0", line_hex
-
-    im = Image.new("RGB", (W, H), bg_col)
+    im = Image.new("RGB", (W, H), canvas_bg)
     draw = ImageDraw.Draw(im)
-    if skin == 0:
-        draw.rectangle([0, 0, W - 1, H - 1], outline="#E5E7EB", width=2)
-        draw.rectangle([0, 0, 10, H], fill=acc_col)
-    elif skin == 1:
-        draw.line([(pad_x, 28), (W - pad_x, 28)], fill=acc_col, width=3)
-        draw.line([(pad_x, H - 28), (W - pad_x, H - 28)], fill=div_col, width=2)
-    else:
-        draw.rectangle([20, 20, W - 20, H - 20], outline=div_col, width=1)
 
-    ft = fit_font(draw, title, FONT_GOTHIC_BOLD, 32, W - pad_x * 2, 23)
-    draw.text((pad_x, pad_top), title, font=ft, fill=title_col)
-    draw.line([(pad_x, pad_top + 52), (W - pad_x, pad_top + 52)], fill=div_col, width=2)
+    # 외곽 테두리
+    draw.rectangle([0, 0, W - 1, H - 1], outline=card_border, width=2)
 
-    y = pad_top + 74
+    # 상단 헤더 배너
+    draw.rectangle([0, 0, W, header_h], fill=hdr_bg)
+    draw.rectangle([0, header_h - 5, W, header_h], fill=badge_bg)
+    f_tag = ImageFont.truetype(FONT_GOTHIC_BOLD, 18)
+    draw.text((pad_x, 26), "핵심 정리 요약표", font=f_tag, fill=hdr_sub)
+    f_title = fit_font(draw, title, FONT_GOTHIC_BOLD, 34, W - pad_x * 2, 22)
+    draw.text((pad_x, 60), title, font=f_title, fill="#FFFFFF")
+
+    # 각 행을 독립 화이트 카드로 배치 + 좌측 번호 배지
+    y = header_h + 32
+    f_num = ImageFont.truetype(FONT_GOTHIC_BOLD, 22)
     for idx, row in enumerate(rows, 1):
-        left = strip_tags(row.get("left", f"{idx}"))
-        right = strip_tags(row.get("right", ""))
-        fl = fit_font(draw, f"{idx}. {left}", FONT_GOTHIC_BOLD, 24, W - pad_x * 2, 18)
-        fr = fit_font(draw, right, FONT_GOTHIC_REG, 22, W - pad_x * 2, 17)
-        draw.text((pad_x, y + 6), f"{idx}. {left}", font=fl, fill=acc_col)
-        draw.text((pad_x, y + 44), right, font=fr, fill=text_col)
-        if idx < len(rows):
-            draw.line([(pad_x, y + row_h - 8), (W - pad_x, y + row_h - 8)], fill=div_col, width=1)
-        y += row_h
+        left = strip_tags(row.get("left", f"포인트 {idx}")).replace("→", " / ").replace("->", " / ")
+        right = strip_tags(row.get("right", "")).replace("→", " / ").replace("->", " / ")
+
+        # 화이트 카드 박스
+        draw.rounded_rectangle(
+            [pad_x, y, W - pad_x, y + row_h],
+            radius=14,
+            fill="#FFFFFF",
+            outline=card_border,
+            width=2,
+        )
+        # 번호 원형 배지
+        cx, cy, r = pad_x + 42, y + row_h // 2, 24
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=badge_bg)
+        draw.text((cx, cy), f"{idx:02d}", font=f_num, fill="#FFFFFF", anchor="mm")
+
+        # 텍스트 영역 (제목 + 상세 설명)
+        tx = pad_x + 86
+        max_tw = W - pad_x - tx - 26
+        fl = fit_font(draw, left, FONT_GOTHIC_BOLD, 24, max_tw, 17)
+        fr = fit_font(draw, right, FONT_GOTHIC_REG, 21, max_tw, 16)
+        draw.text((tx, y + 20), left, font=fl, fill="#0F172A")
+        draw.text((tx, y + 57), right, font=fr, fill="#475569")
+        y += row_h + card_gap
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    im.save(out_path, optimize=True)
+    im.save(out_path, "PNG", optimize=True)
     return out_path
 
 
@@ -826,51 +791,56 @@ def sanitize_inline(text):
 
 def render_para_lines(lines, theme, muted=False):
     color = theme["muted"] if muted else theme["text"]
-    body = "<br>".join(sanitize_inline(line) for line in lines if str(line).strip())
-    if not body:
+    ps = []
+    for line in lines:
+        s = str(line).strip()
+        if not s:
+            continue
+        # AI 티 이모지/기호 제거
+        s = re.sub(r"[❌✔☐✅🔥📌💡👉]", "", s).strip()
+        if not s:
+            continue
+        ps.append(f'<p style="font-size:16px; line-height:1.95; color:{color}; margin:0 0 8px 0;">{sanitize_inline(s)}</p>')
+    if not ps:
         return ""
-    return f'<p style="font-size:{theme["body_size"]}px; line-height:{theme["line_height"]}; color:{color}; margin:0;">{body}</p>\n<p><br></p>'
+    return "\n".join(ps) + '\n<p style="margin:0; line-height:1.4;">&nbsp;</p>'
 
 
 def render_h3(title, theme):
-    """Clean, natural human-blogger subheading (no flashy background boxes that break on paste)."""
+    """실제 <h3> + 세련된 좌측 컬러 바 스타일 (네이버 스마트에디터 ONE 완벽 호환)."""
     esc = html_lib.escape(strip_tags(title))
-    col = theme["accent"] if theme["h3_style"] in ("top_rule", "soft_bar") else theme["text"]
-    hr = f'<hr style="border:none; border-top:1px solid {theme["box_border"]}; margin:0 0 14px 0;">\n' if theme["h3_style"] == "top_rule" else ""
     return (
-        f'<p><br></p>\n{hr}'
-        f'<p style="font-size:{theme["h3_size"]}px; font-weight:bold; color:{col}; line-height:1.5; margin:0;">{esc}</p>\n'
-        f'<p><br></p>'
+        '<p style="margin:0; line-height:1.4;">&nbsp;</p>\n'
+        f'<h3 style="font-size:20px; font-weight:700; color:#0f172a; border-left:4px solid {theme["accent"]}; padding-left:12px; line-height:1.45; margin:0 0 12px 0;">{esc}</h3>\n'
+        '<p style="margin:0; line-height:1.4;">&nbsp;</p>'
     )
 
 
 def render_highlight(text, theme):
-    """Natural bold accent line instead of heavy table callout box."""
-    clean_text = strip_tags(text)
+    """단일 1열 테이블 기반 깔끔한 강조 박스 (중첩 div 없음, 스마트에디터 ONE 호환)."""
+    clean_text = re.sub(r"[❌✔☐✅🔥📌💡👉]", "", strip_tags(text)).strip()
     if not clean_text:
         return ""
     return (
-        f'<p style="font-size:{theme["body_size"]+1}px; font-weight:bold; color:{theme["accent"]}; line-height:1.8; margin:0;">'
-        f'{html_lib.escape(clean_text)}</p>\n<p><br></p>'
+        f'<table style="width:100%; border-collapse:collapse; margin:0 0 8px 0;">'
+        f'<tbody><tr><td style="padding:16px 20px; background-color:{theme["box_bg"]}; border:1px solid {theme["box_border"]}; border-left:4px solid {theme["accent"]}; font-size:16px; font-weight:700; color:{theme["accent"]}; line-height:1.8;">'
+        f'{html_lib.escape(clean_text)}</td></tr></tbody></table>\n'
+        '<p style="margin:0; line-height:1.4;">&nbsp;</p>'
     )
 
 
 def render_checklist(block, theme):
-    """Clean human-style checklist using simple lines (never breaks in SmartEditor)."""
-    title = strip_tags(block.get("title", "자가진단 체크리스트"))
+    """AI 기호(✔/☐) 없는 깔끔한 번호형 자가진단 박스."""
+    title = re.sub(r"[❌✔☐✅🔥📌💡👉]", "", strip_tags(block.get("title", "자가진단 체크리스트"))).strip()
     items = block.get("items", [])
     footer = strip_tags(block.get("footer", ""))
-    out = [
-        '<p><br></p>',
-        f'<p style="font-size:{theme["h3_size"]-1}px; font-weight:bold; color:{theme["accent"]}; line-height:1.6; margin:0;">✔ {html_lib.escape(title)}</p>',
-        '<p><br></p>',
-    ]
-    lines_html = "<br>".join(f'☐ {sanitize_inline(it)}' for it in items)
-    out.append(f'<p style="font-size:{theme["body_size"]}px; line-height:2.0; color:{theme["text"]}; margin:0;">{lines_html}</p>')
-    out.append('<p><br></p>')
+    out = [render_h3(title, theme)]
+    for idx, it in enumerate(items, 1):
+        clean_it = re.sub(r"[❌✔☐✅🔥📌💡👉]", "", str(it)).strip()
+        out.append(f'<p style="font-size:16px; line-height:1.9; color:{theme["text"]}; margin:0 0 8px 0;"><strong>{idx}.</strong> {sanitize_inline(clean_it)}</p>')
+    out.append('<p style="margin:0; line-height:1.4;">&nbsp;</p>')
     if footer:
-        out.append(f'<p style="font-size:{theme["body_size"]}px; font-weight:bold; color:{theme["accent"]}; line-height:1.8; margin:0;">{html_lib.escape(footer)}</p>')
-        out.append('<p><br></p>')
+        out.append(render_highlight(footer, theme))
     return "\n".join(out)
 
 
@@ -988,9 +958,7 @@ def build_post_html(date_str, slug, topic_item, post_data, combo, thumb_path, bo
             _, label, _, rurl = img_positions[idx]
             rendered.append(render_img(rurl, f"{main_title} {label}"))
 
-    tags = " ".join(strip_tags(t) for t in post_data.get("hashtags", []))
-    rendered.append(f'<p style="font-size:14px; color:{theme["muted"]}; line-height:1.8; margin:0;">{html_lib.escape(tags)}</p>')
-
+    # 태그는 발행 팝업 태그 란 전용 (본문 하단에는 #태그를 넣지 않는다)
     body_html = "\n".join(x for x in rendered if x)
     titles_li = "\n".join(f"      <li><b>{html_lib.escape(t)}</b></li>" for t in titles[:3])
 
