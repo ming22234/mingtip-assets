@@ -1,19 +1,26 @@
 name: Daily Mingtip Essay Bot (2 Posts/Day)
 
 on:
-  # 외부 크론(cron-job.org)에서 매일 13:00 KST에 workflow_dispatch API로 정시 트리거
+  # 로컬 Antigravity Automations(네이버 직접 자동 발행)로 이전됨.
+  # 기존 외부 크론(cron-job.org) 호출에 의한 중복 텔레그램 발송·큐 소비를 막기 위해
+  # force_telegram='true'를 명시한 수동 실행일 때만 동작한다.
   workflow_dispatch:
     inputs:
       count:
         description: '생성 및 발송할 원고 편수 (기본 2편)'
         required: false
         default: '2'
+      force_telegram:
+        description: '수동 텔레그램 발송 강제 실행 여부 (true 입력 시에만 실행)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: write
 
 jobs:
   send-daily-essays:
+    if: ${{ inputs.force_telegram == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
