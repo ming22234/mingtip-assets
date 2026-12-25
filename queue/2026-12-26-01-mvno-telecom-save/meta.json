@@ -12,7 +12,7 @@
   "html_file": "2026-12-21_4인-가족-통신비-월-24만-원에서-8만-원으로-알뜰폰-갈아타기.html",
   "created_by": "antigravity",
   "created_date": "2026-12-21",
-  "sent": false,
+  "sent": true,
   "tags": [
     "알뜰폰갈아타기",
     "가족통신비절약",
@@ -23,5 +23,7 @@
     "4인가족생활비",
     "통신비반값"
   ],
-  "remastered_v3": true
+  "remastered_v3": true,
+  "published_at": "2026-12-25 16:01:04",
+  "published_url": "https://blog.naver.com/PostView.naver?blogId=mingtip&Redirect=View&logNo=224530517497&categoryNo=6&isAfterWrite=true&isMrblogPost=false&isHappyBeanLeverage=true&contentLength=41491"
 }
