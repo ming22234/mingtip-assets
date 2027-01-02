@@ -24,6 +24,9 @@
   "html_file": "2026-12-28_세금-154-아끼려고-55세까지-돈-묶지-마세요-중개형-ISA-v.html",
   "created_by": "antigravity",
   "created_date": "2026-12-28",
-  "sent": false,
-  "seo_title_v4": true
+  "sent": true,
+  "seo_title_v4": true,
+  "paused": true,
+  "paused_reason": "v5_pivot_stop_static_evergreen_queue",
+  "paused_at": "2027-01-02"
 }

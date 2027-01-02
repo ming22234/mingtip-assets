@@ -24,6 +24,9 @@
   "html_file": "2026-12-28_세탁기-돌렸는데-빨래에서-쉰내-난다면-과탄산소다-60도배수필터까지.html",
   "created_by": "antigravity",
   "created_date": "2026-12-28",
-  "sent": false,
-  "seo_title_v4": true
+  "sent": true,
+  "seo_title_v4": true,
+  "paused": true,
+  "paused_reason": "v5_pivot_stop_static_evergreen_queue",
+  "paused_at": "2027-01-02"
 }

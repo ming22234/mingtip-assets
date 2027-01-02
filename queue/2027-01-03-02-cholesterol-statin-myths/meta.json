@@ -24,6 +24,9 @@
   "html_file": "2026-12-28_LDL-콜레스테롤-145-나왔다고-계란-끊으셨나요-고지혈증-약-스.html",
   "created_by": "antigravity",
   "created_date": "2026-12-28",
-  "sent": false,
-  "seo_title_v4": true
+  "sent": true,
+  "seo_title_v4": true,
+  "paused": true,
+  "paused_reason": "v5_pivot_stop_static_evergreen_queue",
+  "paused_at": "2027-01-02"
 }
